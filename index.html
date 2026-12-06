@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="dark" data-design="classic">
+<html lang="fr" data-theme="dark" data-design="glass">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#161618" />
+<meta name="theme-color" content="#161a20" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,8 +16,10 @@
   // Applique le theme avant l'affichage pour eviter un flash de la mauvaise couleur.
   try {
     var m = (JSON.parse(localStorage.getItem('mealPlanner.v1')) || {}).meta || {};
-    if (m.theme) document.documentElement.dataset.theme = m.theme;
-    if (m.design) document.documentElement.dataset.design = m.design;
+    if ((m.uiVersion || 0) >= 3) {
+      if (m.theme) document.documentElement.dataset.theme = m.theme;
+      if (m.design) document.documentElement.dataset.design = m.design;
+    }
   } catch (e) {}
 </script>
 <script type="module" src="js/app.js"></script>
@@ -144,6 +146,7 @@
           <h2>Design</h2>
           <p class="muted small">Change le style visuel — le contenu reste identique.</p>
           <div class="segmented" role="group" aria-label="Design">
+            <button type="button" data-pref="design" data-value="glass">Verre</button>
             <button type="button" data-pref="design" data-value="classic">Classique</button>
             <button type="button" data-pref="design" data-value="round">Arrondi</button>
             <button type="button" data-pref="design" data-value="compact">Compact</button>
@@ -164,11 +167,11 @@
     </main>
 
     <nav class="tabbar" aria-label="Navigation">
-      <button type="button" data-view="planning" class="tab active" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>Planning</span></button>
-      <button type="button" data-view="library" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-meals"/></svg><span>Repas</span></button>
-      <button type="button" data-view="ingredients" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-carrot"/></svg><span>Ingrédients</span></button>
-      <button type="button" data-view="shopping" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-bag"/></svg><span>Courses</span></button>
-      <button type="button" data-view="settings" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>Réglages</span></button>
+      <button type="button" data-view="planning" class="tab active" title="Planning" aria-label="Planning" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>Planning</span></button>
+      <button type="button" data-view="library" class="tab" title="Repas" aria-label="Repas"><svg class="ico" aria-hidden="true"><use href="#i-meals"/></svg><span>Repas</span></button>
+      <button type="button" data-view="ingredients" class="tab" title="Ingrédients" aria-label="Ingrédients"><svg class="ico" aria-hidden="true"><use href="#i-carrot"/></svg><span>Ingrédients</span></button>
+      <button type="button" data-view="shopping" class="tab" title="Courses" aria-label="Courses"><svg class="ico" aria-hidden="true"><use href="#i-bag"/></svg><span>Courses</span></button>
+      <button type="button" data-view="settings" class="tab" title="Réglages" aria-label="Réglages"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>Réglages</span></button>
     </nav>
 
     <div id="modal-root"></div>

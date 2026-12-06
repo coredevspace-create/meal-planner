@@ -94,7 +94,7 @@ const isViewingCurrentWeek = () => viewingWeekKey() === fmtISO(getMonday(new Dat
  * =================================================================== */
 const PREF_VALUES = {
   theme: ['dark', 'light'],
-  design: ['classic', 'round', 'compact'],
+  design: ['glass', 'classic', 'round', 'compact'],
   layout: ['rows', 'columns', 'list']
 };
 function pref(name) {
@@ -106,7 +106,7 @@ function applyPrefs() {
   const root = document.documentElement;
   root.dataset.theme = pref('theme');
   root.dataset.design = pref('design');
-  $('meta[name=theme-color]').setAttribute('content', pref('theme') === 'light' ? '#f9f9fb' : '#161618');
+  $('meta[name=theme-color]').setAttribute('content', pref('design') === 'glass' ? (pref('theme') === 'light' ? '#e6ebf1' : '#161a20') : pref('theme') === 'light' ? '#f9f9fb' : '#161618');
   for (const btn of $$('[data-pref]')) {
     btn.setAttribute('aria-pressed', String(pref(btn.dataset.pref) === btn.dataset.value));
   }
@@ -130,7 +130,7 @@ function renderWeekLabel() {
 function mealCell(weekKey, dayIndex, slot, isToday) {
   const meal = mealAt(weekKey, slotKey(dayIndex, slot));
   const temp = isTemporary(meal);
-  const cls = ['slot', isToday && 'is-today', !meal && 'is-empty', temp && 'is-temp'].filter(Boolean).join(' ');
+  const cls = ['slot', isToday && 'is-today', !meal && 'is-empty', temp && 'is-temp', meal && !temp && meal.photo && 'has-photo'].filter(Boolean).join(' ');
   const pill = temp ? '<span class="temp-pill">temporaire</span>'
     : meal && meal.source === 'generated' ? '<span class="auto-pill">auto</span>' : '';
   const photo = meal && !temp && meal.photo ? photoImg(meal, 'slot-photo') : '';

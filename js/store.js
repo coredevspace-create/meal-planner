@@ -5,7 +5,18 @@
 import { uid, normalizeSearch } from './utils.js';
 
 const STORAGE_KEY = 'mealPlanner.v1';
-const DEFAULT_META = { lastMaintainedDate: null, theme: 'dark', design: 'classic', layout: 'rows', iconMode: 'auto' };
+const DEFAULT_META = { lastMaintainedDate: null, theme: 'dark', design: 'glass', layout: 'rows', uiVersion: 3 };
+// Nouveau look "Verre" : applique une fois a tout le monde (on peut revenir
+// aux anciens styles dans les reglages).
+function migrateMeta(meta) {
+  if ((meta.uiVersion || 0) < 3) {
+    meta.design = 'glass';
+    meta.theme = 'dark';
+    meta.uiVersion = 3;
+  }
+  delete meta.iconMode;
+  return meta;
+}
 
 function normalizeMeal(m) {
   return {
@@ -23,7 +34,7 @@ function normalizeState(raw) {
     ingredients: Array.isArray(raw.ingredients) ? raw.ingredients.filter(Boolean) : [],
     plan: raw.plan || {},
     shoppingChecked: raw.shoppingChecked || {},
-    meta: { ...DEFAULT_META, ...(raw.meta || {}) }
+    meta: migrateMeta({ ...DEFAULT_META, ...(raw.meta || {}) })
   };
 }
 
