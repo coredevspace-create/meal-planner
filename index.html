@@ -1,138 +1,150 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" data-theme="dark" data-design="classic" data-icons="emoji">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#17222e" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Repas de la semaine</title>
 <link rel="manifest" href="manifest.json" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icons/icon.svg" />
 <link rel="stylesheet" href="styles.css" />
+<script>
+  // Applique le theme avant l'affichage pour eviter un flash de la mauvaise couleur.
+  try {
+    var m = (JSON.parse(localStorage.getItem('mealPlanner.v1')) || {}).meta || {};
+    if (m.theme) document.documentElement.dataset.theme = m.theme;
+    if (m.design) document.documentElement.dataset.design = m.design;
+  } catch (e) {}
+</script>
+<script type="module" src="js/app.js"></script>
 </head>
 <body>
   <div id="app">
-    <header class="topbar">
-      <button id="btn-prev-week" class="nav-arrow" aria-label="Semaine précédente">‹</button>
-      <div class="topbar-title">
-        <h1 id="week-label">Semaine</h1>
-        <div id="week-sublabel" class="muted"></div>
-      </div>
-      <button id="btn-next-week" class="nav-arrow" aria-label="Semaine suivante">›</button>
+    <header class="topbar" id="topbar">
+      <button type="button" id="btn-prev-week" class="nav-arrow" aria-label="Semaine précédente">‹</button>
+      <button type="button" id="btn-today" class="topbar-title" aria-label="Revenir à la semaine actuelle">
+        <span id="week-label" class="week-label">Semaine</span>
+        <span id="week-sublabel" class="muted"></span>
+      </button>
+      <button type="button" id="btn-next-week" class="nav-arrow" aria-label="Semaine suivante">›</button>
     </header>
 
     <main id="views">
-      <section id="view-planning" class="view active">
-        <div id="planning-grid" class="grid"></div>
-        <div class="planning-actions">
-          <button id="btn-fill-week" class="btn-secondary">🎲 Remplir les cases vides</button>
-          <button id="btn-repair-week" class="btn-secondary">🔧 Corriger les répétitions</button>
-          <button id="btn-clear-week" class="btn-ghost">Vider la semaine</button>
+      <section id="view-planning" class="view active" aria-label="Planning">
+        <div id="planning-grid" class="planning"></div>
+        <p class="hint muted">Astuce : appui long sur un repas puis glisse-le sur une autre case pour les échanger. Balaye à gauche / droite pour changer de semaine.</p>
+        <div class="action-row">
+          <button type="button" id="btn-fill-week" class="btn btn-secondary"><span class="emo" aria-hidden="true">🎲</span> Remplir les cases vides</button>
+          <button type="button" id="btn-repair-week" class="btn btn-secondary"><span class="emo" aria-hidden="true">🔧</span> Corriger les répétitions</button>
+          <button type="button" id="btn-clear-week" class="btn btn-ghost">Vider la semaine</button>
         </div>
       </section>
 
-      <section id="view-library" class="view">
+      <section id="view-library" class="view" aria-label="Repas">
         <div class="panel-header">
-          <h2>Bibliothèque de repas</h2>
-          <button id="btn-add-meal" class="btn-primary">+ Ajouter un repas</button>
-          <button id="btn-create-from-ingredients" class="btn-secondary">🥕 Créer depuis ingrédients</button>
+          <h1>Bibliothèque de repas <span id="meal-count" class="muted count"></span></h1>
+          <div class="action-row">
+            <button type="button" id="btn-add-meal" class="btn btn-primary">+ Ajouter un repas</button>
+            <button type="button" id="btn-create-from-ingredients" class="btn btn-secondary"><span class="emo" aria-hidden="true">🥕</span> Créer depuis ingrédients</button>
+          </div>
         </div>
-        <div class="field search-box">
-          <input type="text" id="f-meal-search" placeholder="Rechercher par nom, tag (protéine, féculent, légume) ou ingrédient..." />
+        <div class="search-field sticky-search">
+          <input type="search" id="f-meal-search" placeholder="Nom, tag (protéine, féculent, légume) ou ingrédient…" aria-label="Rechercher un repas" />
         </div>
         <div id="meal-list" class="card-list"></div>
       </section>
 
-      <section id="view-ingredients" class="view">
+      <section id="view-ingredients" class="view" aria-label="Ingrédients">
         <div class="panel-header">
-          <h2>Ingrédients (pour la génération auto)</h2>
-          <button id="btn-add-ingredient" class="btn-primary">+ Ajouter un ingrédient</button>
+          <h1>Ingrédients</h1>
+          <p class="muted small">Utilisés pour générer des repas automatiquement.</p>
+          <div class="action-row">
+            <button type="button" id="btn-add-ingredient" class="btn btn-primary">+ Ajouter un ingrédient</button>
+          </div>
         </div>
         <div id="ingredient-list" class="card-list"></div>
       </section>
 
-      <section id="view-shopping" class="view">
+      <section id="view-shopping" class="view" aria-label="Courses">
         <div class="panel-header">
-          <h2>Liste de courses — semaine affichée</h2>
-          <button id="btn-export-shopping" class="btn-secondary">📥 Télécharger la liste</button>
+          <h1>Liste de courses</h1>
+          <p id="shopping-range-note" class="muted small"></p>
+          <div class="action-row">
+            <button type="button" id="btn-export-shopping" class="btn btn-secondary"><span class="emo" aria-hidden="true">📥</span> Exporter / partager la liste</button>
+          </div>
         </div>
-        <div id="shopping-range-note" class="card-sub" style="margin-bottom:12px;"></div>
         <div id="shopping-list" class="card-list"></div>
       </section>
 
-      <section id="view-settings" class="view">
-        <div class="panel-header">
-          <h2>Paramètres</h2>
+      <section id="view-settings" class="view" aria-label="Réglages">
+        <div class="panel-header"><h1>Réglages</h1></div>
+
+        <div class="settings-group">
+          <h2>Compte Google</h2>
+          <p class="muted small" id="settings-sync-unavailable" hidden>La synchronisation cloud n'a pas pu se charger (pas de connexion ?). L'app continue de fonctionner normalement en local, sur cet appareil.</p>
+          <p class="muted small" id="auth-user-info" hidden>Connecté en tant que <strong id="auth-user-name"></strong> — tes données sont synchronisées automatiquement entre tous tes appareils.</p>
+          <p class="muted small" id="auth-signed-out-hint" hidden>Connecte-toi pour retrouver tes repas et ton planning sur tous tes appareils.</p>
+          <div class="action-row">
+            <button type="button" id="btn-google-signin" class="btn btn-primary" hidden><span class="emo" aria-hidden="true">🔐</span> Se connecter avec Google</button>
+            <button type="button" id="btn-google-signout" class="btn btn-ghost" hidden>Se déconnecter</button>
+          </div>
+          <p class="muted tiny" id="auth-debug-info"></p>
         </div>
-        <div class="card">
-          <div class="card-main">
-            <div class="card-title">Compte Google</div>
-            <div class="card-sub" id="settings-sync-unavailable">La synchronisation cloud n'est pas disponible sur ce navigateur (trop ancien). L'app continue de fonctionner normalement en local, sur cet appareil uniquement.</div>
-            <div class="card-sub" id="auth-user-info" style="display:none;">Connecté en tant que <strong id="auth-user-name"></strong> — tes données sont synchronisées automatiquement entre tous tes appareils.</div>
-            <div class="card-sub" id="auth-signed-out-hint" style="display:none;">Connecte-toi pour retrouver tes repas et ton planning sur tous tes appareils.</div>
+
+        <div class="settings-group">
+          <h2>Thème</h2>
+          <div class="segmented" role="group" aria-label="Thème">
+            <button type="button" data-pref="theme" data-value="dark"><span class="emo" aria-hidden="true">🌙</span> Sombre</button>
+            <button type="button" data-pref="theme" data-value="light"><span class="emo" aria-hidden="true">☀️</span> Clair</button>
           </div>
         </div>
-        <div class="card-sub" id="auth-debug-info" style="margin-top:10px;"></div>
-        <div class="planning-actions">
-          <button id="btn-google-signin" class="btn-primary" style="display:none;">🔐 Se connecter avec Google</button>
-          <button id="btn-google-signout" class="btn-ghost" style="display:none;">Se déconnecter</button>
-        </div>
-        <div class="card" style="margin-top:16px;">
-          <div class="card-main">
-            <div class="card-title">Apparence</div>
-            <div class="card-sub">Choisis le thème de l'application.</div>
+
+        <div class="settings-group">
+          <h2>Design</h2>
+          <p class="muted small">Change le style visuel — le contenu reste identique.</p>
+          <div class="segmented" role="group" aria-label="Design">
+            <button type="button" data-pref="design" data-value="classic">Classique</button>
+            <button type="button" data-pref="design" data-value="round">Arrondi</button>
+            <button type="button" data-pref="design" data-value="compact">Compact</button>
           </div>
         </div>
-        <div class="planning-actions">
-          <button id="btn-theme-dark" class="btn-secondary">🌙 Sombre</button>
-          <button id="btn-theme-light" class="btn-secondary">☀️ Clair</button>
-        </div>
-        <div class="card" style="margin-top:16px;">
-          <div class="card-main">
-            <div class="card-title">Design</div>
-            <div class="card-sub">Change la disposition et le style visuel de l'app — le contenu reste identique.</div>
+
+        <div class="settings-group">
+          <h2>Disposition du planning</h2>
+          <p class="muted small">Change la façon dont la semaine est organisée à l'écran.</p>
+          <div class="segmented" role="group" aria-label="Disposition du planning">
+            <button type="button" data-pref="layout" data-value="rows">Lignes</button>
+            <button type="button" data-pref="layout" data-value="columns">Colonnes</button>
+            <button type="button" data-pref="layout" data-value="list">Agenda</button>
           </div>
         </div>
-        <div class="planning-actions">
-          <button id="btn-design-classic" class="btn-secondary">🧱 Classique</button>
-          <button id="btn-design-round" class="btn-secondary">🫧 Arrondi</button>
-          <button id="btn-design-compact" class="btn-secondary">📏 Compact</button>
-        </div>
-        <div class="card" style="margin-top:16px;">
-          <div class="card-main">
-            <div class="card-title">Disposition du planning</div>
-            <div class="card-sub">Change la façon dont la semaine est organisée à l'écran.</div>
+
+        <div class="settings-group">
+          <h2>Icônes</h2>
+          <p class="muted small">Si certains émojis s'affichent comme des carrés vides, choisis « Texte ». « Auto » détecte le problème tout seul.</p>
+          <div class="segmented" role="group" aria-label="Icônes">
+            <button type="button" data-pref="iconMode" data-value="auto">Auto</button>
+            <button type="button" data-pref="iconMode" data-value="emoji">Émojis</button>
+            <button type="button" data-pref="iconMode" data-value="text">Texte</button>
           </div>
-        </div>
-        <div class="planning-actions">
-          <button id="btn-layout-rows" class="btn-secondary">📋 Lignes</button>
-          <button id="btn-layout-columns" class="btn-secondary">📆 Colonnes</button>
-          <button id="btn-layout-list" class="btn-secondary">🗒️ Agenda</button>
-        </div>
-        <div class="card" style="margin-top:16px;">
-          <div class="card-main">
-            <div class="card-title">Icônes</div>
-            <div class="card-sub">Sur les appareils anciens, certains émojis s'affichent comme des carrés vides. « Auto » détecte le problème tout seul.</div>
-          </div>
-        </div>
-        <div class="planning-actions">
-          <button id="btn-icons-auto" class="btn-secondary">Auto</button>
-          <button id="btn-icons-emoji" class="btn-secondary">Émojis</button>
-          <button id="btn-icons-text" class="btn-secondary">Texte</button>
         </div>
       </section>
     </main>
 
-    <nav class="tabbar">
-      <button data-view="planning" class="tab active"><span class="tab-icon">📅</span><span>Planning</span></button>
-      <button data-view="library" class="tab"><span class="tab-icon">📚</span><span>Repas</span></button>
-      <button data-view="ingredients" class="tab"><span class="tab-icon">🥕</span><span>Ingrédients</span></button>
-      <button data-view="shopping" class="tab"><span class="tab-icon">🛒</span><span>Courses</span></button>
-      <button data-view="settings" class="tab"><span class="tab-icon">⚙️</span><span>Réglages</span></button>
+    <nav class="tabbar" aria-label="Navigation">
+      <button type="button" data-view="planning" class="tab active" aria-current="page"><span class="tab-icon emo" aria-hidden="true">📅</span><span>Planning</span></button>
+      <button type="button" data-view="library" class="tab"><span class="tab-icon emo" aria-hidden="true">📚</span><span>Repas</span></button>
+      <button type="button" data-view="ingredients" class="tab"><span class="tab-icon emo" aria-hidden="true">🥕</span><span>Ingrédients</span></button>
+      <button type="button" data-view="shopping" class="tab"><span class="tab-icon emo" aria-hidden="true">🛒</span><span>Courses</span></button>
+      <button type="button" data-view="settings" class="tab"><span class="tab-icon emo" aria-hidden="true">⚙️</span><span>Réglages</span></button>
     </nav>
 
     <div id="modal-root"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
-
-  <script type="module" src="firebase-sync.js"></script>
-  <script src="app.js"></script>
 </body>
 </html>
