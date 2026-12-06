@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="dark" data-design="classic" data-icons="emoji">
+<html lang="fr" data-theme="dark" data-design="classic">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#17222e" />
+<meta name="theme-color" content="#161618" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -23,14 +23,49 @@
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect style="fill:currentColor;fill-opacity:var(--f,0)" x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path style="stroke-width:2.6" d="M8 14h.01M12 14h.01M16 14h.01M8 17.2h.01M12 17.2h.01"/></symbol>
+  <symbol id="i-meals" viewBox="0 0 24 24"><path d="M6 3v6.5A2.5 2.5 0 0 0 8.5 12v9M11 3v6.5A2.5 2.5 0 0 1 8.5 12M8.5 3v5"/><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M18 21V3c-2.4 1.3-3.5 4-3.5 7v4H18"/></symbol>
+  <symbol id="i-carrot" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M15.6 8.4a4.8 4.8 0 0 0-6.8 0L3.4 20.6l12.2-5.4a4.8 4.8 0 0 0 0-6.8z"/><path d="M15.6 8.4 20 4M15.2 5.6c0-1.6.9-2.9 2.3-3.4M18.4 8.8c1.6 0 2.9-.9 3.4-2.3M8.6 12.9l1.6 1.6M6.3 16.4l1.3 1.3"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M5 8h14l-1.1 11.3A2 2 0 0 1 15.9 21H8.1a2 2 0 0 1-2-1.7z"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle style="fill:currentColor;fill-opacity:var(--f,0)" cx="16" cy="7" r="2.6"/><circle style="fill:currentColor;fill-opacity:var(--f,0)" cx="10" cy="17" r="2.6"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-xmark" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M11 3.5l1.9 4.9 4.9 1.9-4.9 1.9L11 17.1l-1.9-4.9-4.9-1.9 4.9-1.9z"/><path d="M18.5 14.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20 14.5 9.5M12.5 7.5l4 4"/><path d="M18 3v3M16.5 4.5h3M20.5 9.5v2M19.5 10.5h2M9.5 3.5v2M8.5 4.5h2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M9 7V4.5h6V7"/><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M6 7l1 12.4A1.8 1.8 0 0 0 8.8 21h6.4a1.8 1.8 0 0 0 1.8-1.6L18 7"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.5-2h4.4l1.5 2h1.8A2.5 2.5 0 0 1 20 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 4 7l3 3M4 7h13M17 20l3-3-3-3M20 17H7"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3.5V8h4.5M4 13a8 8 0 0 0 14.6 4.5M20 20.5V16h-4.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M8 10.5H6.5A2.5 2.5 0 0 0 4 13v5.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V13a2.5 2.5 0 0 0-2.5-2.5H16"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect style="fill:currentColor;fill-opacity:var(--f,0)" x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect style="fill:currentColor;fill-opacity:var(--f,0)" x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></symbol>
+  <symbol id="i-nosign" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle style="fill:currentColor;fill-opacity:var(--f,0)" cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle style="fill:currentColor;fill-opacity:var(--f,0)" cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle style="fill:currentColor;fill-opacity:var(--f,0)" cx="12" cy="8.5" r="3.8"/><path d="M4.5 20.5c.9-3.7 3.9-6 7.5-6s6.6 2.3 7.5 6"/></symbol>
+  <symbol id="i-protein" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0);fill-rule:evenodd" d="M6.2 6.3c3-2.7 8.7-3.1 11.6-.5 2.8 2.5 2.5 6.7-.6 9.1-1.8 1.4-2.6 2.5-3.6 4.3-1 1.7-3.4 2.2-5.1 1.2C5.6 19.2 4 17 4 13.6c0-2.9.4-5.5 2.2-7.3zM10.7 10a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0z"/></symbol>
+  <symbol id="i-starch" viewBox="0 0 24 24"><path d="M12 22V7.5"/><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M12 12.5c-2.6 0-4.3-1.6-4.8-4.2 2.6 0 4.3 1.6 4.8 4.2zM12 12.5c2.6 0 4.3-1.6 4.8-4.2-2.6 0-4.3 1.6-4.8 4.2zM12 17.8c-2.6 0-4.3-1.6-4.8-4.2 2.6 0 4.3 1.6 4.8 4.2zM12 17.8c2.6 0 4.3-1.6 4.8-4.2-2.6 0-4.3 1.6-4.8 4.2zM12 8c-1.2-1.2-1.4-3.3 0-5.5 1.4 2.2 1.2 4.3 0 5.5z"/></symbol>
+  <symbol id="i-veg" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M4.5 19.5C5.3 10.3 11 4.6 20 4c-.4 9.4-6.2 15-15.5 15.5z"/><path d="M4 20l9-9"/></symbol>
+  <symbol id="i-dairy" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M9 3h6v3l2 3.5V19a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9.5L9 6z"/><path d="M9 6h6M7 12.5h10"/></symbol>
+  <symbol id="i-sauce" viewBox="0 0 24 24"><path style="fill:currentColor;fill-opacity:var(--f,0)" d="M7 11.5a5 5 0 0 1 10 0V19a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z"/><path style="stroke-width:2.6" d="M10.5 8.8h.01M13.5 8.8h.01M12 6.8h.01"/></symbol>
+</svg>
   <div id="app">
     <header class="topbar" id="topbar">
-      <button type="button" id="btn-prev-week" class="nav-arrow" aria-label="Semaine précédente">‹</button>
+      <button type="button" id="btn-prev-week" class="nav-arrow" aria-label="Semaine précédente"><svg class="ico" aria-hidden="true"><use href="#i-chevron-left"/></svg></button>
       <button type="button" id="btn-today" class="topbar-title" aria-label="Revenir à la semaine actuelle">
         <span id="week-label" class="week-label">Semaine</span>
         <span id="week-sublabel" class="muted"></span>
       </button>
-      <button type="button" id="btn-next-week" class="nav-arrow" aria-label="Semaine suivante">›</button>
+      <button type="button" id="btn-next-week" class="nav-arrow" aria-label="Semaine suivante"><svg class="ico" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
     </header>
 
     <main id="views">
@@ -38,8 +73,8 @@
         <div id="planning-grid" class="planning"></div>
         <p class="hint muted">Astuce : appui long sur un repas puis glisse-le sur une autre case pour les échanger. Balaye à gauche / droite pour changer de semaine.</p>
         <div class="action-row">
-          <button type="button" id="btn-fill-week" class="btn btn-secondary"><span class="emo" aria-hidden="true">🎲</span> Remplir les cases vides</button>
-          <button type="button" id="btn-repair-week" class="btn btn-secondary"><span class="emo" aria-hidden="true">🔧</span> Corriger les répétitions</button>
+          <button type="button" id="btn-fill-week" class="btn btn-secondary"><svg class="ico" aria-hidden="true"><use href="#i-sparkles"/></svg> Remplir les cases vides</button>
+          <button type="button" id="btn-repair-week" class="btn btn-secondary"><svg class="ico" aria-hidden="true"><use href="#i-wand"/></svg> Corriger les répétitions</button>
           <button type="button" id="btn-clear-week" class="btn btn-ghost">Vider la semaine</button>
         </div>
       </section>
@@ -48,13 +83,13 @@
         <div class="panel-header">
           <h1>Bibliothèque de repas <span id="meal-count" class="muted count"></span></h1>
           <div class="action-row">
-            <button type="button" id="btn-add-meal" class="btn btn-primary">+ Ajouter un repas</button>
-            <button type="button" id="btn-create-from-ingredients" class="btn btn-secondary"><span class="emo" aria-hidden="true">🥕</span> Créer depuis ingrédients</button>
+            <button type="button" id="btn-add-meal" class="btn btn-primary"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> Ajouter un repas</button>
+            <button type="button" id="btn-create-from-ingredients" class="btn btn-secondary"><svg class="ico" aria-hidden="true"><use href="#i-carrot"/></svg> Créer depuis ingrédients</button>
           </div>
         </div>
         <div class="search-field sticky-search">
           <input type="search" id="f-meal-search" placeholder="Nom, tag (protéine, féculent, légume) ou ingrédient…" aria-label="Rechercher un repas" autocomplete="off" />
-          <button type="button" class="search-clear" aria-label="Effacer la recherche">✕</button>
+          <button type="button" class="search-clear" aria-label="Effacer la recherche"><svg class="ico" aria-hidden="true"><use href="#i-xmark"/></svg></button>
         </div>
         <div id="meal-list" class="card-list"></div>
       </section>
@@ -65,7 +100,7 @@
             <h1>Ingrédients</h1>
             <p class="muted small">Utilisés pour générer des repas automatiquement.</p>
           </div>
-          <button type="button" id="btn-add-ingredient" class="btn-round" aria-label="Ajouter un ingrédient" title="Ajouter un ingrédient">+</button>
+          <button type="button" id="btn-add-ingredient" class="btn-round" aria-label="Ajouter un ingrédient" title="Ajouter un ingrédient"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
         </div>
         <div id="ingredient-filters" class="filter-bar" role="group" aria-label="Filtrer par catégorie"></div>
         <div id="ingredient-list" class="card-list"></div>
@@ -76,7 +111,7 @@
           <h1>Liste de courses</h1>
           <p id="shopping-range-note" class="muted small"></p>
           <div class="action-row">
-            <button type="button" id="btn-export-shopping" class="btn btn-secondary"><span class="emo" aria-hidden="true">📥</span> Exporter / partager la liste</button>
+            <button type="button" id="btn-export-shopping" class="btn btn-secondary"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg> Exporter / partager la liste</button>
           </div>
         </div>
         <div id="shopping-list" class="card-list"></div>
@@ -91,7 +126,7 @@
           <p class="muted small" id="auth-user-info" hidden>Connecté en tant que <strong id="auth-user-name"></strong> — tes données sont synchronisées automatiquement entre tous tes appareils.</p>
           <p class="muted small" id="auth-signed-out-hint" hidden>Connecte-toi pour retrouver tes repas et ton planning sur tous tes appareils.</p>
           <div class="action-row">
-            <button type="button" id="btn-google-signin" class="btn btn-primary" hidden><span class="emo" aria-hidden="true">🔐</span> Se connecter avec Google</button>
+            <button type="button" id="btn-google-signin" class="btn btn-primary" hidden><svg class="ico" aria-hidden="true"><use href="#i-person"/></svg> Se connecter avec Google</button>
             <button type="button" id="btn-google-signout" class="btn btn-ghost" hidden>Se déconnecter</button>
           </div>
           <p class="muted tiny" id="auth-debug-info"></p>
@@ -100,8 +135,8 @@
         <div class="settings-group">
           <h2>Thème</h2>
           <div class="segmented" role="group" aria-label="Thème">
-            <button type="button" data-pref="theme" data-value="dark"><span class="emo" aria-hidden="true">🌙</span> Sombre</button>
-            <button type="button" data-pref="theme" data-value="light"><span class="emo" aria-hidden="true">☀️</span> Clair</button>
+            <button type="button" data-pref="theme" data-value="dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg> Sombre</button>
+            <button type="button" data-pref="theme" data-value="light"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg> Clair</button>
           </div>
         </div>
 
@@ -125,24 +160,15 @@
           </div>
         </div>
 
-        <div class="settings-group">
-          <h2>Icônes</h2>
-          <p class="muted small">Si certains émojis s'affichent comme des carrés vides, choisis « Texte ». « Auto » détecte le problème tout seul.</p>
-          <div class="segmented" role="group" aria-label="Icônes">
-            <button type="button" data-pref="iconMode" data-value="auto">Auto</button>
-            <button type="button" data-pref="iconMode" data-value="emoji">Émojis</button>
-            <button type="button" data-pref="iconMode" data-value="text">Texte</button>
-          </div>
-        </div>
       </section>
     </main>
 
     <nav class="tabbar" aria-label="Navigation">
-      <button type="button" data-view="planning" class="tab active" aria-current="page"><span class="tab-icon emo" aria-hidden="true">📅</span><span>Planning</span></button>
-      <button type="button" data-view="library" class="tab"><span class="tab-icon emo" aria-hidden="true">📚</span><span>Repas</span></button>
-      <button type="button" data-view="ingredients" class="tab"><span class="tab-icon emo" aria-hidden="true">🥕</span><span>Ingrédients</span></button>
-      <button type="button" data-view="shopping" class="tab"><span class="tab-icon emo" aria-hidden="true">🛒</span><span>Courses</span></button>
-      <button type="button" data-view="settings" class="tab"><span class="tab-icon emo" aria-hidden="true">⚙️</span><span>Réglages</span></button>
+      <button type="button" data-view="planning" class="tab active" aria-current="page"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg><span>Planning</span></button>
+      <button type="button" data-view="library" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-meals"/></svg><span>Repas</span></button>
+      <button type="button" data-view="ingredients" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-carrot"/></svg><span>Ingrédients</span></button>
+      <button type="button" data-view="shopping" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-bag"/></svg><span>Courses</span></button>
+      <button type="button" data-view="settings" class="tab"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>Réglages</span></button>
     </nav>
 
     <div id="modal-root"></div>

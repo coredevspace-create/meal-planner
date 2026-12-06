@@ -33,32 +33,33 @@ function h(html) {
 }
 const trim = (s) => s.replace(/^\s+|\s+$/g, '');
 
+const SHOP_ICONS = { vegetable: 'veg', protein: 'protein', dairy: 'dairy', starch: 'starch', sauce: 'sauce', other: 'bag' };
 const CATEGORY_PLURALS = { protein: 'Protéines', starch: 'Féculents', vegetable: 'Légumes', dairy: 'Laitiers', sauce: 'Sauces' };
 
-// Emoji decoratif : masque par le CSS quand le mode "Texte" est actif.
-const emo = (e) => `<span class="emo" aria-hidden="true">${e}</span>`;
+// Icone SVG du sprite (index.html).
+const ico = (name) => `<svg class="ico" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 function tagIcons(tags) {
-  let e = '', t = '';
-  if (tags.protein) { e += '🥩'; t += '<span class="mini mini-protein">P</span>'; }
-  if (tags.starch) { e += '🍝'; t += '<span class="mini mini-starch">F</span>'; }
-  if (tags.veg) { e += '🥦'; t += '<span class="mini mini-veg">L</span>'; }
-  return `<span class="emo" aria-hidden="true">${e}</span><span class="txt-only">${t}</span>`;
+  let out = '';
+  if (tags.protein) out += `<span class="tg tg-protein" title="Protéine">${ico('protein')}</span>`;
+  if (tags.starch) out += `<span class="tg tg-starch" title="Féculent">${ico('starch')}</span>`;
+  if (tags.veg) out += `<span class="tg tg-veg" title="Légume">${ico('veg')}</span>`;
+  return out;
 }
 function tagBadges(tags) {
   let out = '';
-  if (tags.protein) out += '<span class="tag tag-protein">Protéine</span>';
-  if (tags.starch) out += '<span class="tag tag-starch">Féculent</span>';
-  if (tags.veg) out += '<span class="tag tag-veg">Légume</span>';
+  if (tags.protein) out += `<span class="tag tag-protein">${ico('protein')}Protéine</span>`;
+  if (tags.starch) out += `<span class="tag tag-starch">${ico('starch')}Féculent</span>`;
+  if (tags.veg) out += `<span class="tag tag-veg">${ico('veg')}Légume</span>`;
   return out;
 }
-const iconButton = (action, emoji, text, label) =>
-  `<button type="button" class="icon-btn" data-action="${action}" aria-label="${label}">${emo(emoji)}<span class="txt-only">${text}</span></button>`;
+const iconButton = (action, icon, label) =>
+  `<button type="button" class="icon-btn" data-action="${action}" aria-label="${label}" title="${label}">${ico(icon)}</button>`;
 
 // Barre de recherche avec une croix pour tout effacer.
 const searchField = (placeholder, extraClass = '') =>
   `<div class="search-field ${extraClass}"><input type="search" placeholder="${placeholder}" aria-label="${placeholder}" autocomplete="off" />` +
-  '<button type="button" class="search-clear" aria-label="Effacer la recherche">✕</button></div>';
+  `<button type="button" class="search-clear" aria-label="Effacer la recherche">${ico('xmark')}</button></div>`;
 document.addEventListener('click', (e) => {
   const clear = e.target.closest('.search-clear');
   if (!clear) return;
@@ -91,31 +92,10 @@ const isViewingCurrentWeek = () => viewingWeekKey() === fmtISO(getMonday(new Dat
 /* =====================================================================
  * Reglages d'apparence
  * =================================================================== */
-let recentEmojiSupported = null;
-// Detecte si le navigateur sait dessiner un emoji recent (sinon carre vide).
-function detectRecentEmojiSupport() {
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 24;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.textBaseline = 'top';
-    ctx.font = '20px sans-serif';
-    ctx.fillText('🥦', 0, 0);
-    const data = ctx.getImageData(0, 0, 24, 24).data;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i + 3] && (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2])) return true;
-    }
-    return false;
-  } catch {
-    return true;
-  }
-}
-
 const PREF_VALUES = {
   theme: ['dark', 'light'],
   design: ['classic', 'round', 'compact'],
-  layout: ['rows', 'columns', 'list'],
-  iconMode: ['auto', 'emoji', 'text']
+  layout: ['rows', 'columns', 'list']
 };
 function pref(name) {
   const v = state.meta[name];
@@ -126,14 +106,7 @@ function applyPrefs() {
   const root = document.documentElement;
   root.dataset.theme = pref('theme');
   root.dataset.design = pref('design');
-  const iconMode = pref('iconMode');
-  let textIcons = iconMode === 'text';
-  if (iconMode === 'auto') {
-    if (recentEmojiSupported === null) recentEmojiSupported = detectRecentEmojiSupport();
-    textIcons = !recentEmojiSupported;
-  }
-  root.dataset.icons = textIcons ? 'text' : 'emoji';
-  $('meta[name=theme-color]').setAttribute('content', pref('theme') === 'light' ? '#ffffff' : '#17222e');
+  $('meta[name=theme-color]').setAttribute('content', pref('theme') === 'light' ? '#f9f9fb' : '#161618');
   for (const btn of $$('[data-pref]')) {
     btn.setAttribute('aria-pressed', String(pref(btn.dataset.pref) === btn.dataset.value));
   }
@@ -161,7 +134,7 @@ function mealCell(weekKey, dayIndex, slot, isToday) {
   const pill = temp ? '<span class="temp-pill">temporaire</span>'
     : meal && meal.source === 'generated' ? '<span class="auto-pill">auto</span>' : '';
   const photo = meal && !temp && meal.photo ? photoImg(meal, 'slot-photo') : '';
-  const body = !meal ? '<span class="slot-add">+ Ajouter</span>'
+  const body = !meal ? `<span class="slot-add">${ico('plus')}Ajouter</span>`
     : temp ? `<span class="slot-name">${escapeHtml(meal.name)}</span>`
       : `<span class="slot-name">${escapeHtml(meal.name)}</span><span class="slot-tags">${tagIcons(meal.tags)}</span>`;
   const label = `${DAY_NAMES[dayIndex]} ${SLOT_LABELS[slot]} : ${meal ? meal.name : 'vide'}`;
@@ -256,7 +229,7 @@ function renderLibrary() {
         <div class="card-tags">${tagBadges(m.tags)}</div>
         <div class="card-sub">${m.ingredients.map((i) => escapeHtml(i.name)).join(', ') || '—'}</div>
       </div>
-      <div class="card-actions">${iconButton('edit', '✏️', 'Modif.', 'Modifier')}${iconButton('delete', '🗑️', 'Suppr.', 'Supprimer')}</div>
+      <div class="card-actions">${iconButton('edit', 'pencil', 'Modifier')}${iconButton('delete', 'trash', 'Supprimer')}</div>
     </article>`).join('');
   hydrateThumbnails(list);
 }
@@ -288,7 +261,7 @@ function renderIngredients() {
     return title + items.map((ing) => `
         <article class="card card-compact" data-ing-id="${ing.id}">
           <div class="card-main"><div class="card-title">${escapeHtml(ing.name)}</div></div>
-          <div class="card-actions">${iconButton('edit', '✏️', 'Modif.', 'Modifier')}${iconButton('delete', '🗑️', 'Suppr.', 'Supprimer')}</div>
+          <div class="card-actions">${iconButton('edit', 'pencil', 'Modifier')}${iconButton('delete', 'trash', 'Supprimer')}</div>
         </article>`).join('');
   }).join('');
   list.innerHTML = html || `<p class="empty-hint">Aucun ingrédient dans « ${CATEGORY_PLURALS[ingredientFilter]} ».</p>`;
@@ -304,7 +277,7 @@ function renderShopping() {
   if (!range) {
     note.textContent = '';
     list.innerHTML = `<div class="empty-hint">Tous les jours de cette semaine sont déjà passés (ou c'est aujourd'hui) — rien à acheter pour l'instant.
-      <div><button type="button" class="btn btn-primary" data-action="next-week">Voir la semaine prochaine ›</button></div></div>`;
+      <div><button type="button" class="btn btn-primary" data-action="next-week">Voir la semaine prochaine ${ico('chevron-right')}</button></div></div>`;
     return;
   }
   note.textContent = `Repas du ${fmtLong(range.start)} au ${fmtLong(range.end)} (les jours passés et aujourd'hui ne sont pas comptés). Touche un article pour voir à quels repas il sert.`;
@@ -317,7 +290,7 @@ function renderShopping() {
   const checked = state.shoppingChecked[weekKey] || {};
   const byCat = categorizedKeys(counts);
   list.innerHTML = SHOPPING_CATEGORY_ORDER.filter((c) => byCat[c].length).map((cat) =>
-    `<h3 class="group-title">${emo(SHOPPING_CATEGORIES[cat].emoji)} ${SHOPPING_CATEGORIES[cat].label}</h3>` +
+    `<h3 class="group-title">${ico(SHOP_ICONS[cat] || 'bag')} ${SHOPPING_CATEGORIES[cat].label}</h3>` +
     byCat[cat].map((k) => {
       const item = counts[k];
       const open = expandedShopping.has(`${weekKey}|${k}`);
@@ -329,7 +302,7 @@ function renderShopping() {
           <button type="button" class="shop-name" data-toggle="${escapeHtml(k)}" aria-expanded="${open}">
             <span class="card-title">${escapeHtml(item.displayName)}</span>
             ${item.count > 1 ? `<span class="qty">×${item.count}</span>` : ''}
-            <span class="chev" aria-hidden="true">▾</span>
+            <span class="chev">${ico('chevron-down')}</span>
           </button>
         </div>
         <ul class="shop-uses"${open ? '' : ' hidden'}>${uses}</ul>
@@ -354,7 +327,7 @@ function openModal(title, content) {
   const backdrop = h(`
     <div class="modal-backdrop">
       <div class="modal" role="dialog" aria-modal="true">
-        <header class="modal-head"><h2 class="modal-title"></h2><button type="button" class="modal-close" aria-label="Fermer">✕</button></header>
+        <header class="modal-head"><h2 class="modal-title"></h2><button type="button" class="modal-close" aria-label="Fermer">${ico('xmark')}</button></header>
         <div class="modal-scroll"></div>
       </div>
     </div>`);
@@ -399,7 +372,7 @@ function ingredientPicker(initial, onChange = () => {}) {
   function renderSelected() {
     $('.ing-count', el).textContent = selected.length ? `${selected.length} choisi${selected.length > 1 ? 's' : ''}` : '';
     selectedEl.innerHTML = selected.length
-      ? selected.map((s, i) => `<button type="button" class="chip chip-on" data-remove="${i}" aria-label="Retirer ${escapeHtml(s.name)}">${escapeHtml(s.name)} <span aria-hidden="true">✕</span></button>`).join('')
+      ? selected.map((s, i) => `<button type="button" class="chip chip-on" data-remove="${i}" aria-label="Retirer ${escapeHtml(s.name)}">${escapeHtml(s.name)} ${ico('xmark')}</button>`).join('')
       : '<span class="muted small">Aucun ingrédient choisi pour l\'instant. Touche-les ci-dessous.</span>';
   }
 
@@ -476,7 +449,7 @@ function photoField(meal) {
     <span class="label">Photo</span>
     <div class="photo-box"><img alt="" hidden /><span class="photo-empty muted small">Aucune photo</span></div>
     <div class="photo-actions">
-      <label class="btn btn-secondary">${emo('📷')} <span class="photo-pick-label">Ajouter une photo</span><input type="file" accept="image/*" hidden /></label>
+      <label class="btn btn-secondary">${ico('camera')} <span class="photo-pick-label">Ajouter une photo</span><input type="file" accept="image/*" hidden /></label>
       <button type="button" class="btn btn-ghost photo-remove" hidden>Retirer</button>
     </div>
   </div>`);
@@ -527,9 +500,9 @@ function openRecipeView(meal, slotCtx) {
       <div class="recipe-text">${meal.recipe ? escapeHtml(meal.recipe) : '<span class="muted">Aucune recette renseignée pour le moment.</span>'}</div></div>`}
   </div>`);
   const actions = $('.modal-actions', wrap);
-  actions.append(button('btn-secondary', `${emo('✏️')} Modifier`, () => (temp ? openTempMealModal(slotCtx, meal) : openMealModal(meal))));
+  actions.append(button('btn-secondary', `${ico('pencil')} Modifier`, () => (temp ? openTempMealModal(slotCtx, meal) : openMealModal(meal))));
   if (slotCtx) {
-    actions.append(button('btn-secondary', `${emo('🔁')} Changer de repas`, () => openMealPicker(slotCtx.dayIndex, slotCtx.slot)));
+    actions.append(button('btn-secondary', `${ico('swap')} Changer de repas`, () => openMealPicker(slotCtx.dayIndex, slotCtx.slot)));
   }
   const photoImg = $('.recipe-photo', wrap);
   if (photoImg) loadPhoto(meal).then((url) => { if (url) { photoImg.src = url; photoImg.hidden = false; } });
@@ -583,7 +556,7 @@ function openMealModal(meal, slotCtx = null) {
       <textarea name="recipe" rows="5" placeholder="Étape 1 : ...">${isEdit && meal.recipe ? escapeHtml(meal.recipe) : ''}</textarea></label>
     <div class="photo-slot"></div>
     <details class="field avoid-details"${excluded.length ? ' open' : ''}>
-      <summary>${emo('🚫')}<span>Jours à éviter (<span class="avoid-count">${excluded.length}</span>)</span></summary>
+      <summary>${ico('nosign')}<span>Jours à éviter (<span class="avoid-count">${excluded.length}</span>)</span></summary>
       <p class="muted small">Le remplissage automatique ne placera pas ce repas sur ces cases.</p>
       ${avoidRows}
     </details>
@@ -839,18 +812,18 @@ function openMealPicker(dayIndex, slot) {
     const preview = findMealByName(generated.name) || generated;
     genZone.innerHTML = `<div class="card preview-card"><div class="card-main"><div class="card-title">${escapeHtml(preview.name)}</div><div class="card-tags">${tagBadges(preview.tags)}</div></div></div>`;
     const row = h('<div class="modal-actions"></div>');
-    row.append(button('btn-secondary', `${emo('🔁')} Une autre idée`, showGeneratedPreview));
-    row.append(button('btn-primary', `${emo('✅')} Utiliser ce repas`, () => assignAndClose(preview)));
+    row.append(button('btn-secondary', `${ico('refresh')} Une autre idée`, showGeneratedPreview));
+    row.append(button('btn-primary', `${ico('check')} Utiliser ce repas`, () => assignAndClose(preview)));
     genZone.append(row);
   }
 
   const actions = $('.picker-actions', wrap);
-  actions.append(button('btn-secondary', `${emo('🎲')} Générer`, showGeneratedPreview));
-  actions.append(button('btn-secondary', `${emo('🥕')} Par ingrédients`, () => openIngredientSelectModal(slotCtx)));
-  actions.append(button('btn-secondary', `${emo('➕')} Nouveau repas`, () => openMealModal(null, slotCtx)));
-  actions.append(button('btn-secondary', `${emo('🍱')} Repas temporaire`, () => openTempMealModal(slotCtx)));
+  actions.append(button('btn-secondary', `${ico('sparkles')} Générer`, showGeneratedPreview));
+  actions.append(button('btn-secondary', `${ico('carrot')} Par ingrédients`, () => openIngredientSelectModal(slotCtx)));
+  actions.append(button('btn-secondary', `${ico('plus')} Nouveau repas`, () => openMealModal(null, slotCtx)));
+  actions.append(button('btn-secondary', `${ico('clock')} Repas temporaire`, () => openTempMealModal(slotCtx)));
   if (mealIdAt(weekKey, key)) {
-    actions.append(button('btn-ghost picker-clear', `${emo('🗑️')} Vider cette case`, () => {
+    actions.append(button('btn-ghost picker-clear', `${ico('trash')} Vider cette case`, () => {
       unassignSlot(weekKey, key);
       commit();
       closeModal();
@@ -908,15 +881,15 @@ function openShoppingExportModal() {
         isSheet ? 'text/csv' : 'text/plain',
         isSheet ? 'application/vnd.google-apps.spreadsheet' : 'application/vnd.google-apps.document'
       );
-      setStatus(`✅ Document créé dans ton Drive : <a href="${escapeHtml(file.webViewLink)}" target="_blank" rel="noopener">${escapeHtml(file.name)}</a>`);
+      setStatus(`Document créé dans ton Drive : <a href="${escapeHtml(file.webViewLink)}" target="_blank" rel="noopener">${escapeHtml(file.name)}</a>`);
     } catch (err) {
-      setStatus(`❌ Échec : ${escapeHtml(err.message || String(err))}`);
+      setStatus(`Échec : ${escapeHtml(err.message || String(err))}`);
     }
   }
 
   if (cloud && cloud.isSignedIn()) {
-    actions.append(button('btn-primary', `${emo('📄')} Créer un Google Doc`, () => createOnDrive('doc')));
-    actions.append(button('btn-primary', `${emo('📊')} Créer un Google Sheets`, () => createOnDrive('sheet')));
+    actions.append(button('btn-primary', `${ico('doc')} Créer un Google Doc`, () => createOnDrive('doc')));
+    actions.append(button('btn-primary', `${ico('table')} Créer un Google Sheets`, () => createOnDrive('sheet')));
   } else {
     setStatus(cloud
       ? 'Connecte-toi avec Google (page Réglages) pour créer directement un Google Doc ou un Google Sheets.'
@@ -925,28 +898,28 @@ function openShoppingExportModal() {
 
   const fileBase = (r, ext) => `liste-de-courses-${fmtISO(r.start)}.${ext}`;
   if (navigator.share) {
-    actions.append(button('btn-secondary', `${emo('📤')} Partager`, async () => {
+    actions.append(button('btn-secondary', `${ico('share')} Partager`, async () => {
       const r = getRange();
       if (!r) return;
       try { await navigator.share({ title: 'Liste de courses', text: buildShoppingText(r.counts, r.start, r.end) }); }
       catch { /* partage annule */ }
     }));
   }
-  actions.append(button('btn-secondary', `${emo('📋')} Copier le texte (Keep)`, async () => {
+  actions.append(button('btn-secondary', `${ico('copy')} Copier le texte (Keep)`, async () => {
     const r = getRange();
     if (!r) return;
     try {
       await navigator.clipboard.writeText(buildShoppingText(r.counts, r.start, r.end));
-      setStatus('✅ Liste copiée. Ouvre Google Keep, crée une note et colle-la.');
+      setStatus('Liste copiée. Ouvre Google Keep, crée une note et colle-la.');
     } catch {
-      setStatus('❌ Copie impossible sur ce navigateur — utilise le téléchargement en texte.');
+      setStatus('Copie impossible sur ce navigateur — utilise le téléchargement en texte.');
     }
   }));
-  actions.append(button('btn-secondary', `${emo('⬇️')} Fichier texte`, () => {
+  actions.append(button('btn-secondary', `${ico('download')} Fichier texte`, () => {
     const r = getRange();
     if (r) downloadFile(fileBase(r, 'txt'), buildShoppingText(r.counts, r.start, r.end), 'text/plain;charset=utf-8');
   }));
-  actions.append(button('btn-secondary', `${emo('⬇️')} Fichier CSV`, () => {
+  actions.append(button('btn-secondary', `${ico('download')} Fichier CSV`, () => {
     const r = getRange();
     if (r) downloadFile(fileBase(r, 'csv'), buildShoppingCsv(r.counts, r.start, r.end), 'text/csv;charset=utf-8');
   }));
