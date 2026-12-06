@@ -3,13 +3,14 @@
 import {
   DAY_NAMES, MEAL_SLOTS, SLOT_LABELS, CATEGORY_LABELS, CATEGORY_ORDER,
   SHOPPING_CATEGORY_ORDER, SHOPPING_CATEGORIES,
-  fmtISO, getMonday, addDays, fmtLong, isSameDay, slotKey, escapeHtml, parseISODate, today0, uid,
-  normalizeSearch, tokenize, wordMatchesToken
+  fmtISO, getMonday, addDays, fmtLong, isSameDay, slotKey, escapeHtml, parseISODate, today0,
+  weekdayIndexOf, normalizeSearch, tokenize, wordMatchesToken
 } from './utils.js';
 import {
   state, save, commit, onChange, replaceState, setCloudPusher, seedIfEmpty,
   mealAt, mealIdAt, newMeal, assignSlot, unassignSlot, swapSlots, removeMealEverywhere,
-  mealNameUsedElsewhereInWeek, duplicateWarnings
+  mealNameUsedElsewhereInWeek, libraryMeals, findMealByName, findIngredientByName, addIngredient,
+  isTemporary, nameKey
 } from './store.js';
 import {
   autofillWeek, repairWeekClashes, maintainHorizon, generateMealFromIngredients,
@@ -18,6 +19,7 @@ import {
 import {
   aggregateShopping, categorizedKeys, shoppingRangeForWeek, buildShoppingText, buildShoppingCsv
 } from './shopping.js';
+import { setPhotoCloud, resizeImage, savePhoto, removePhoto, loadPhoto } from './photos.js';
 
 /* =====================================================================
  * Helpers DOM
@@ -30,6 +32,8 @@ function h(html) {
   return t.content.firstElementChild;
 }
 const trim = (s) => s.replace(/^\s+|\s+$/g, '');
+
+const CATEGORY_PLURALS = { protein: 'Protéines', starch: 'Féculents', vegetable: 'Légumes', dairy: 'Laitiers', sauce: 'Sauces' };
 
 // Emoji decoratif : masque par le CSS quand le mode "Texte" est actif.
 const emo = (e) => `<span class="emo" aria-hidden="true">${e}</span>`;
@@ -51,13 +55,26 @@ function tagBadges(tags) {
 const iconButton = (action, emoji, text, label) =>
   `<button type="button" class="icon-btn" data-action="${action}" aria-label="${label}">${emo(emoji)}<span class="txt-only">${text}</span></button>`;
 
+// Barre de recherche avec une croix pour tout effacer.
+const searchField = (placeholder, extraClass = '') =>
+  `<div class="search-field ${extraClass}"><input type="search" placeholder="${placeholder}" aria-label="${placeholder}" autocomplete="off" />` +
+  '<button type="button" class="search-clear" aria-label="Effacer la recherche">✕</button></div>';
+document.addEventListener('click', (e) => {
+  const clear = e.target.closest('.search-clear');
+  if (!clear) return;
+  const input = clear.parentElement.querySelector('input');
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.focus();
+});
+
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, long = false) {
   const el = $('#toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), long ? 5000 : 2600);
 }
 
 /* =====================================================================
@@ -66,6 +83,8 @@ function toast(msg) {
 let viewingMonday = getMonday(new Date());
 let currentTab = 'planning';
 let mealSearchQuery = '';
+let ingredientFilter = 'all';
+const expandedShopping = new Set();
 const viewingWeekKey = () => fmtISO(viewingMonday);
 const isViewingCurrentWeek = () => viewingWeekKey() === fmtISO(getMonday(new Date()));
 
@@ -137,14 +156,16 @@ function renderWeekLabel() {
  * =================================================================== */
 function mealCell(weekKey, dayIndex, slot, isToday) {
   const meal = mealAt(weekKey, slotKey(dayIndex, slot));
-  const cls = ['slot', isToday && 'is-today', !meal && 'is-empty'].filter(Boolean).join(' ');
-  const auto = meal && meal.source === 'generated' ? '<span class="auto-pill">auto</span>' : '';
-  const body = meal
-    ? `<span class="slot-name">${escapeHtml(meal.name)}</span><span class="slot-tags">${tagIcons(meal.tags)}</span>`
-    : '<span class="slot-add">+ Ajouter</span>';
+  const temp = isTemporary(meal);
+  const cls = ['slot', isToday && 'is-today', !meal && 'is-empty', temp && 'is-temp'].filter(Boolean).join(' ');
+  const pill = temp ? '<span class="temp-pill">temporaire</span>'
+    : meal && meal.source === 'generated' ? '<span class="auto-pill">auto</span>' : '';
+  const body = !meal ? '<span class="slot-add">+ Ajouter</span>'
+    : temp ? `<span class="slot-name">${escapeHtml(meal.name)}</span>`
+      : `<span class="slot-name">${escapeHtml(meal.name)}</span><span class="slot-tags">${tagIcons(meal.tags)}</span>`;
   const label = `${DAY_NAMES[dayIndex]} ${SLOT_LABELS[slot]} : ${meal ? meal.name : 'vide'}`;
   return `<div class="${cls}" role="button" tabindex="0" aria-label="${escapeHtml(label)}" data-day="${dayIndex}" data-slot="${slot}">` +
-    `<span class="slot-top"><span class="slot-caption">${SLOT_LABELS[slot]}</span>${auto}</span>${body}</div>`;
+    `<span class="slot-top"><span class="slot-caption">${SLOT_LABELS[slot]}</span>${pill}</span>${body}</div>`;
 }
 
 function dayLabel(dayIndex, date, isToday) {
@@ -193,20 +214,32 @@ function mealMatchesQuery(meal, query) {
 }
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr');
 
+// Remplit les miniatures <img data-photo-for="id"> une fois la liste dessinee.
+function hydrateThumbnails(root) {
+  for (const img of $$('img[data-photo-for]', root)) {
+    const meal = state.meals.find((m) => m.id === img.dataset.photoFor);
+    loadPhoto(meal).then((url) => {
+      if (url && img.isConnected) { img.src = url; img.hidden = false; }
+    });
+  }
+}
+
 function renderLibrary() {
   const list = $('#meal-list');
-  $('#meal-count').textContent = state.meals.length ? `${state.meals.length} repas` : '';
-  if (!state.meals.length) {
+  const all = libraryMeals();
+  $('#meal-count').textContent = all.length ? `${all.length} repas` : '';
+  if (!all.length) {
     list.innerHTML = '<p class="empty-hint">Aucun repas pour le moment. Ajoutes-en un !</p>';
     return;
   }
-  const meals = state.meals.filter((m) => mealMatchesQuery(m, mealSearchQuery)).sort(byName);
+  const meals = all.filter((m) => mealMatchesQuery(m, mealSearchQuery)).sort(byName);
   if (!meals.length) {
     list.innerHTML = '<p class="empty-hint">Aucun repas ne correspond à cette recherche.</p>';
     return;
   }
   list.innerHTML = meals.map((m) => `
     <article class="card" data-meal-id="${m.id}">
+      ${m.photo ? `<img class="thumb" alt="" data-photo-for="${m.id}" hidden />` : ''}
       <div class="card-main" data-action="view" role="button" tabindex="0">
         <div class="card-title">${escapeHtml(m.name)}</div>
         <div class="card-tags">${tagBadges(m.tags)}</div>
@@ -214,27 +247,40 @@ function renderLibrary() {
       </div>
       <div class="card-actions">${iconButton('edit', '✏️', 'Modif.', 'Modifier')}${iconButton('delete', '🗑️', 'Suppr.', 'Supprimer')}</div>
     </article>`).join('');
+  hydrateThumbnails(list);
 }
 
 /* =====================================================================
- * Rendu : ingredients
+ * Rendu : ingredients (filtre par categorie en haut)
  * =================================================================== */
+function renderIngredientFilters() {
+  const counts = Object.fromEntries(CATEGORY_ORDER.map((c) => [c, state.ingredients.filter((i) => i.category === c).length]));
+  const btn = (value, label, n) =>
+    `<button type="button" class="filter-chip" data-filter="${value}" aria-pressed="${ingredientFilter === value}">${label} <span class="filter-count">${n}</span></button>`;
+  $('#ingredient-filters').innerHTML = btn('all', 'Tout', state.ingredients.length) +
+    CATEGORY_ORDER.map((c) => btn(c, CATEGORY_PLURALS[c], counts[c])).join('');
+}
+
 function renderIngredients() {
+  renderIngredientFilters();
   const list = $('#ingredient-list');
   if (!state.ingredients.length) {
-    list.innerHTML = '<p class="empty-hint">Aucun ingrédient. Ajoutes-en pour permettre la génération automatique de repas.</p>';
+    list.innerHTML = '<p class="empty-hint">Aucun ingrédient. Ajoutes-en avec le bouton + pour permettre la génération automatique de repas.</p>';
     return;
   }
-  list.innerHTML = CATEGORY_ORDER.map((cat) => {
+  const cats = ingredientFilter === 'all' ? CATEGORY_ORDER : [ingredientFilter];
+  const html = cats.map((cat) => {
     const items = state.ingredients.filter((i) => i.category === cat).sort(byName);
     if (!items.length) return '';
-    return `<h3 class="group-title">${CATEGORY_LABELS[cat]} <span class="muted">${items.length}</span></h3>` +
-      items.map((ing) => `
+    const title = ingredientFilter === 'all'
+      ? `<h3 class="group-title">${CATEGORY_LABELS[cat]} <span class="muted">${items.length}</span></h3>` : '';
+    return title + items.map((ing) => `
         <article class="card card-compact" data-ing-id="${ing.id}">
           <div class="card-main"><div class="card-title">${escapeHtml(ing.name)}</div></div>
           <div class="card-actions">${iconButton('edit', '✏️', 'Modif.', 'Modifier')}${iconButton('delete', '🗑️', 'Suppr.', 'Supprimer')}</div>
         </article>`).join('');
   }).join('');
+  list.innerHTML = html || `<p class="empty-hint">Aucun ingrédient dans « ${CATEGORY_PLURALS[ingredientFilter]} ».</p>`;
 }
 
 /* =====================================================================
@@ -250,7 +296,7 @@ function renderShopping() {
       <div><button type="button" class="btn btn-primary" data-action="next-week">Voir la semaine prochaine ›</button></div></div>`;
     return;
   }
-  note.textContent = `Repas du ${fmtLong(range.start)} au ${fmtLong(range.end)} (les jours passés et aujourd'hui ne sont pas comptés).`;
+  note.textContent = `Repas du ${fmtLong(range.start)} au ${fmtLong(range.end)} (les jours passés et aujourd'hui ne sont pas comptés). Touche un article pour voir à quels repas il sert.`;
   const counts = aggregateShopping(range.start, range.end, false);
   if (!Object.keys(counts).length) {
     list.innerHTML = '<p class="empty-hint">Aucun repas planifié pour les jours à venir cette semaine.</p>';
@@ -263,11 +309,20 @@ function renderShopping() {
     `<h3 class="group-title">${emo(SHOPPING_CATEGORIES[cat].emoji)} ${SHOPPING_CATEGORIES[cat].label}</h3>` +
     byCat[cat].map((k) => {
       const item = counts[k];
-      return `<label class="card shopping-item${checked[k] ? ' checked' : ''}">
-        <input type="checkbox" data-key="${escapeHtml(k)}"${checked[k] ? ' checked' : ''} />
-        <span class="card-title">${escapeHtml(item.displayName)}</span>
-        ${item.count > 1 ? `<span class="qty">×${item.count}</span>` : ''}
-      </label>`;
+      const open = expandedShopping.has(`${weekKey}|${k}`);
+      const uses = item.uses.map((u) =>
+        `<li><span class="use-when">${DAY_NAMES[weekdayIndexOf(u.date)]} ${SLOT_LABELS[u.slot].toLowerCase()}</span> ${escapeHtml(u.mealName)}</li>`).join('');
+      return `<div class="card shopping-item${checked[k] ? ' checked' : ''}">
+        <div class="shop-row">
+          <label class="shop-check"><input type="checkbox" data-key="${escapeHtml(k)}" aria-label="Acheté : ${escapeHtml(item.displayName)}"${checked[k] ? ' checked' : ''} /></label>
+          <button type="button" class="shop-name" data-toggle="${escapeHtml(k)}" aria-expanded="${open}">
+            <span class="card-title">${escapeHtml(item.displayName)}</span>
+            ${item.count > 1 ? `<span class="qty">×${item.count}</span>` : ''}
+            <span class="chev" aria-hidden="true">▾</span>
+          </button>
+        </div>
+        <ul class="shop-uses"${open ? '' : ' hidden'}>${uses}</ul>
+      </div>`;
     }).join('')
   ).join('');
 }
@@ -281,7 +336,7 @@ function renderAll() {
 }
 
 /* =====================================================================
- * Fenetres (bottom sheet sur telephone)
+ * Fenetres (panneau qui monte du bas sur telephone)
  * =================================================================== */
 const modalRoot = $('#modal-root');
 function openModal(title, content) {
@@ -306,26 +361,193 @@ function button(cls, html, onClick) {
   b.addEventListener('click', onClick);
   return b;
 }
+const focusName = (form) => {
+  const i = form.elements.name;
+  if (i && matchMedia('(pointer: fine)').matches) i.focus();
+};
 
-/* --- Fiche recette ---------------------------------------------------- */
+/* --- Choix des ingredients (zone coloree avec recherche) -------------- */
+// initial : [{ name, ingredientId, category }]. onChange recoit la selection.
+function ingredientPicker(initial, onChange = () => {}) {
+  const fromPool = (ing) => ({ name: ing.name, ingredientId: ing.id, category: ing.category });
+  let selected = initial.map((i) => ({ ...i }));
+  let query = '';
+  const el = h(`<div class="ing-picker">
+    <div class="ing-picker-head"><span class="label">Ingrédients</span><span class="ing-count small muted"></span></div>
+    <div class="ing-selected"></div>
+    ${searchField('Rechercher ou créer un ingrédient…')}
+    <div class="ing-results"></div>
+  </div>`);
+  const selectedEl = $('.ing-selected', el);
+  const resultsEl = $('.ing-results', el);
+  const searchEl = $('input', el);
+
+  const matches = (sel, ing) => (sel.ingredientId && sel.ingredientId === ing.id) || nameKey(sel.name) === nameKey(ing.name);
+  const isSelected = (ing) => selected.some((s) => matches(s, ing));
+
+  function renderSelected() {
+    $('.ing-count', el).textContent = selected.length ? `${selected.length} choisi${selected.length > 1 ? 's' : ''}` : '';
+    selectedEl.innerHTML = selected.length
+      ? selected.map((s, i) => `<button type="button" class="chip chip-on" data-remove="${i}" aria-label="Retirer ${escapeHtml(s.name)}">${escapeHtml(s.name)} <span aria-hidden="true">✕</span></button>`).join('')
+      : '<span class="muted small">Aucun ingrédient choisi pour l\'instant. Touche-les ci-dessous.</span>';
+  }
+
+  function renderResults() {
+    const q = nameKey(query);
+    const words = q.split(' ').filter(Boolean);
+    const visible = (ing) => !words.length || words.every((w) => tokenize(nameKey(ing.name)).some((t) => wordMatchesToken(w, t)));
+    let html = '';
+    for (const cat of CATEGORY_ORDER) {
+      const items = state.ingredients.filter((i) => i.category === cat && visible(i)).sort(byName);
+      if (!items.length) continue;
+      html += `<div class="ing-group-title">${CATEGORY_PLURALS[cat]}</div><div class="chips">` +
+        items.map((i) => `<button type="button" class="chip${isSelected(i) ? ' chip-on' : ''}" data-id="${i.id}" aria-pressed="${isSelected(i)}">${escapeHtml(i.name)}</button>`).join('') +
+        '</div>';
+    }
+    if (q && !findIngredientByName(query)) {
+      html += `<div class="ing-create"><div class="small">Créer « <strong>${escapeHtml(trim(query))}</strong> » dans :</div><div class="chips">` +
+        CATEGORY_ORDER.map((c) => `<button type="button" class="chip chip-create" data-create="${c}">+ ${CATEGORY_LABELS[c]}</button>`).join('') +
+        '</div></div>';
+    }
+    resultsEl.innerHTML = html || '<p class="muted small">Aucun ingrédient pour l\'instant : tape un nom pour en créer un.</p>';
+  }
+
+  function changed() {
+    renderSelected();
+    renderResults();
+    onChange(selected.slice());
+  }
+
+  searchEl.addEventListener('input', () => { query = searchEl.value; renderResults(); });
+  selectedEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-remove]');
+    if (!b) return;
+    selected.splice(Number(b.dataset.remove), 1);
+    changed();
+  });
+  resultsEl.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-id]');
+    if (chip) {
+      const ing = state.ingredients.find((i) => i.id === chip.dataset.id);
+      if (!ing) return;
+      if (isSelected(ing)) selected = selected.filter((s) => !matches(s, ing));
+      else selected.push(fromPool(ing));
+      changed();
+      return;
+    }
+    const create = e.target.closest('[data-create]');
+    if (create) {
+      const name = trim(query);
+      if (!name) return;
+      const { ingredient, existed } = addIngredient(name, create.dataset.create);
+      if (existed) toast(`« ${ingredient.name} » existe déjà : il a été sélectionné.`);
+      else toast(`« ${ingredient.name} » ajouté aux ingrédients.`);
+      commit();
+      if (!isSelected(ingredient)) selected.push(fromPool(ingredient));
+      searchEl.value = '';
+      query = '';
+      changed();
+    }
+  });
+  renderSelected();
+  renderResults();
+  return { el, get: () => selected.map((s) => {
+    const pool = state.ingredients.find((i) => i.id === s.ingredientId) || findIngredientByName(s.name);
+    return pool ? fromPool(pool) : { name: s.name, ingredientId: null, category: s.category || null };
+  }) };
+}
+
+/* --- Champ photo ------------------------------------------------------ */
+// pending : undefined = pas de changement, string = nouvelle photo, null = retirer.
+function photoField(meal) {
+  let pending;
+  const el = h(`<div class="field photo-field">
+    <span class="label">Photo</span>
+    <div class="photo-box"><img alt="" hidden /><span class="photo-empty muted small">Aucune photo</span></div>
+    <div class="photo-actions">
+      <label class="btn btn-secondary">${emo('📷')} <span class="photo-pick-label">Ajouter une photo</span><input type="file" accept="image/*" hidden /></label>
+      <button type="button" class="btn btn-ghost photo-remove" hidden>Retirer</button>
+    </div>
+  </div>`);
+  const img = $('img', el);
+  const show = (url) => {
+    img.hidden = !url;
+    if (url) img.src = url; else img.removeAttribute('src');
+    $('.photo-empty', el).hidden = !!url;
+    $('.photo-remove', el).hidden = !url;
+    $('.photo-pick-label', el).textContent = url ? 'Changer la photo' : 'Ajouter une photo';
+  };
+  if (meal && meal.photo) loadPhoto(meal).then((url) => { if (pending === undefined) show(url); });
+  $('input', el).addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      pending = await resizeImage(file);
+      show(pending);
+    } catch (err) {
+      alert(err.message);
+    }
+    e.target.value = '';
+  });
+  $('.photo-remove', el).addEventListener('click', () => { pending = null; show(null); });
+  return {
+    el,
+    // Applique le changement de photo au repas ; renvoie un avertissement eventuel.
+    async apply(target) {
+      if (pending === undefined) return null;
+      if (pending === null) { await removePhoto(target); return null; }
+      return savePhoto(target, pending);
+    }
+  };
+}
+
+/* --- Fiche d'un repas (boutons en haut) ------------------------------- */
 function openRecipeView(meal, slotCtx) {
+  const temp = isTemporary(meal);
   const wrap = h(`<div>
+    <div class="modal-actions modal-actions-top"></div>
+    ${!temp && meal.photo ? '<img class="recipe-photo" alt="" hidden />' : ''}
+    ${temp ? `<div class="field"><div class="recipe-text">${escapeHtml(meal.name)}</div></div>
+      <p class="muted small">Repas temporaire : il n'est pas enregistré dans tes repas et disparaît quand tu le remplaces.</p>` : `
     <div class="field">${tagBadges(meal.tags) || '<span class="muted">Aucun tag</span>'}</div>
     <div class="field"><div class="label">Ingrédients</div>
       <ul class="ingredient-bullets">${meal.ingredients.map((i) => `<li>${escapeHtml(i.name)}</li>`).join('') || '<li class="muted">—</li>'}</ul></div>
     <div class="field"><div class="label">Recette</div>
-      <div class="recipe-text">${meal.recipe ? escapeHtml(meal.recipe) : '<span class="muted">Aucune recette renseignée pour le moment.</span>'}</div></div>
-    <div class="modal-actions"></div>
+      <div class="recipe-text">${meal.recipe ? escapeHtml(meal.recipe) : '<span class="muted">Aucune recette renseignée pour le moment.</span>'}</div></div>`}
   </div>`);
   const actions = $('.modal-actions', wrap);
-  actions.append(button('btn-secondary', `${emo('✏️')} Modifier`, () => openMealModal(meal)));
+  actions.append(button('btn-secondary', `${emo('✏️')} Modifier`, () => (temp ? openTempMealModal(slotCtx, meal) : openMealModal(meal))));
   if (slotCtx) {
     actions.append(button('btn-secondary', `${emo('🔁')} Changer de repas`, () => openMealPicker(slotCtx.dayIndex, slotCtx.slot)));
   }
+  const photoImg = $('.recipe-photo', wrap);
+  if (photoImg) loadPhoto(meal).then((url) => { if (url) { photoImg.src = url; photoImg.hidden = false; } });
   const title = slotCtx
-    ? `${DAY_NAMES[slotCtx.dayIndex]} ${SLOT_LABELS[slotCtx.slot].toLowerCase()} · ${meal.name}`
+    ? `${DAY_NAMES[slotCtx.dayIndex]} ${SLOT_LABELS[slotCtx.slot].toLowerCase()} · ${temp ? 'Repas temporaire' : meal.name}`
     : meal.name;
   openModal(title, wrap);
+}
+
+/* --- Verification des doublons a l'enregistrement d'un repas ----------
+ * Renvoie true si l'enregistrement peut continuer. Si un repas du meme nom
+ * existe deja, on propose de l'utiliser pour la case (ou on bloque). */
+function checkMealName(name, excludeId, slotCtx) {
+  const existing = findMealByName(name, excludeId);
+  if (existing) {
+    if (slotCtx && !excludeId) {
+      if (confirm(`« ${existing.name} » existe déjà dans tes repas.\n\nLe mettre dans cette case ?`)) {
+        assignSlot(slotCtx.weekKey, slotCtx.key, existing.id);
+        commit();
+        closeModal();
+      }
+    } else {
+      alert(`Un repas nommé « ${existing.name} » existe déjà. Choisis un autre nom.`);
+    }
+    return false;
+  }
+  if (slotCtx && mealNameUsedElsewhereInWeek(name, slotCtx.weekKey, slotCtx.key) &&
+    !confirm('Ce repas est déjà prévu ailleurs cette semaine.\n\nContinuer quand même ?')) return false;
+  return true;
 }
 
 /* --- Ajout / modification d'un repas ---------------------------------- */
@@ -340,8 +562,7 @@ function openMealModal(meal, slotCtx = null) {
   const wrap = h(`<form class="form" novalidate>
     <label class="field"><span class="label">Nom du plat</span>
       <input type="text" name="name" required autocomplete="off" value="${isEdit ? escapeHtml(meal.name) : ''}" /></label>
-    <label class="field"><span class="label">Ingrédients (un par ligne)</span>
-      <textarea name="ingredients" rows="4">${isEdit ? meal.ingredients.map((i) => escapeHtml(i.name)).join('\n') : ''}</textarea></label>
+    <div class="field picker-slot"></div>
     <fieldset class="field"><legend class="label">Tags nutrition</legend>
       <label class="check"><input type="checkbox" name="protein"${isEdit && meal.tags.protein ? ' checked' : ''}/>Contient une protéine (viande / poisson / œuf)</label>
       <label class="check"><input type="checkbox" name="starch"${isEdit && meal.tags.starch ? ' checked' : ''}/>Contient un féculent</label>
@@ -349,6 +570,7 @@ function openMealModal(meal, slotCtx = null) {
     </fieldset>
     <label class="field"><span class="label">Recette (étapes de préparation)</span>
       <textarea name="recipe" rows="5" placeholder="Étape 1 : ...">${isEdit && meal.recipe ? escapeHtml(meal.recipe) : ''}</textarea></label>
+    <div class="photo-slot"></div>
     <details class="field avoid-details"${excluded.length ? ' open' : ''}>
       <summary>${emo('🚫')}<span>Jours à éviter (<span class="avoid-count">${excluded.length}</span>)</span></summary>
       <p class="muted small">Le remplissage automatique ne placera pas ce repas sur ces cases.</p>
@@ -356,6 +578,16 @@ function openMealModal(meal, slotCtx = null) {
     </details>
     <div class="modal-actions"></div>
   </form>`);
+  const f = wrap.elements;
+  // Coche automatiquement les tags selon les categories des ingredients choisis.
+  const picker = ingredientPicker(isEdit ? meal.ingredients : [], (sel) => {
+    if (sel.some((i) => i.category === 'protein')) f.protein.checked = true;
+    if (sel.some((i) => i.category === 'starch')) f.starch.checked = true;
+    if (sel.some((i) => i.category === 'vegetable')) f.veg.checked = true;
+  });
+  $('.picker-slot', wrap).append(picker.el);
+  const photo = photoField(meal);
+  $('.photo-slot', wrap).append(photo.el);
   wrap.addEventListener('change', (e) => {
     if (e.target.classList.contains('f-avoid')) $('.avoid-count', wrap).textContent = $$('.f-avoid:checked', wrap).length;
   });
@@ -364,59 +596,94 @@ function openMealModal(meal, slotCtx = null) {
   if (isEdit) {
     actions.append(button('btn-danger', 'Supprimer', () => {
       if (!confirm(`Supprimer "${meal.name}" ?`)) return;
+      removePhoto(meal);
       removeMealEverywhere(meal.id);
       commit();
       closeModal();
     }));
   }
   actions.append(button('btn-ghost', 'Annuler', closeModal));
-  const saveBtn = h('<button type="submit" class="btn btn-primary">Enregistrer</button>');
-  actions.append(saveBtn);
+  actions.append(h('<button type="submit" class="btn btn-primary">Enregistrer</button>'));
 
-  wrap.addEventListener('submit', (e) => {
+  wrap.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = wrap.elements;
     const name = trim(f.name.value);
     if (!name) { alert('Le nom du plat est obligatoire.'); return; }
-    const warnings = duplicateWarnings(name, isEdit ? meal.id : null, slotCtx);
-    if (warnings.length && !confirm(`${warnings.join('\n')}\n\nContinuer quand même ?`)) return;
+    if (!checkMealName(name, isEdit ? meal.id : null, slotCtx)) return;
     const fields = {
       name,
-      ingredients: f.ingredients.value.split('\n').map(trim).filter(Boolean)
-        .map((n) => ({ name: n, ingredientId: null, category: null })),
+      ingredients: picker.get(),
       tags: { protein: f.protein.checked, starch: f.starch.checked, veg: f.veg.checked },
       recipe: trim(f.recipe.value),
       excludedSlots: $$('.f-avoid:checked', wrap).map((c) => c.dataset.key)
     };
     let saved = meal;
     if (isEdit) {
-      // Garde la categorie connue des ingredients dont le nom n'a pas change.
-      fields.ingredients = fields.ingredients.map((ing) => meal.ingredients.find((old) => old.name === ing.name) || ing);
       Object.assign(meal, fields);
     } else {
       saved = newMeal({ ...fields, source: 'manual' });
       state.meals.push(saved);
     }
     if (slotCtx) assignSlot(slotCtx.weekKey, slotCtx.key, saved.id);
+    const warning = await photo.apply(saved);
     commit();
     closeModal();
+    if (warning) toast(warning, true);
   });
 
   openModal(isEdit ? 'Modifier le repas' : 'Nouveau repas', wrap);
   if (!isEdit) setTimeout(() => focusName(wrap), 50);
 }
-const focusName = (form) => { const i = form.elements.name; if (i && matchMedia('(pointer: fine)').matches) i.focus(); };
+
+/* --- Repas temporaire : juste une description, pas dans la bibliotheque */
+function openTempMealModal(slotCtx, meal = null) {
+  const wrap = h(`<form class="form" novalidate>
+    <p class="muted small">Pour un soir de restes, un resto, une pizza… Le repas est mis dans la case mais n'est pas enregistré dans tes repas.</p>
+    <label class="field"><span class="label">Description</span>
+      <textarea name="name" rows="3" placeholder="Ex. : restes de lasagnes">${meal ? escapeHtml(meal.name) : ''}</textarea></label>
+    <div class="modal-actions"></div>
+  </form>`);
+  const actions = $('.modal-actions', wrap);
+  actions.append(button('btn-ghost', 'Annuler', closeModal));
+  actions.append(h('<button type="submit" class="btn btn-primary">Mettre dans la case</button>'));
+  wrap.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = trim(wrap.elements.name.value);
+    if (!text) { alert('Écris une petite description.'); return; }
+    if (meal) {
+      meal.name = text;
+    } else {
+      const temp = newMeal({ name: text, temporary: true, source: 'temporary' });
+      state.meals.push(temp);
+      assignSlot(slotCtx.weekKey, slotCtx.key, temp.id);
+    }
+    commit();
+    closeModal();
+  });
+  openModal(meal ? 'Modifier le repas temporaire' : 'Repas temporaire', wrap);
+  setTimeout(() => { if (matchMedia('(pointer: fine)').matches) wrap.elements.name.focus(); }, 50);
+}
 
 /* --- Ajout / modification d'un ingredient ----------------------------- */
 function openIngredientModal(ingredient = null) {
   const isEdit = !!ingredient;
+  const preset = isEdit ? ingredient.category : (ingredientFilter !== 'all' ? ingredientFilter : 'protein');
   const wrap = h(`<form class="form" novalidate>
     <label class="field"><span class="label">Nom</span>
       <input type="text" name="name" autocomplete="off" value="${isEdit ? escapeHtml(ingredient.name) : ''}" /></label>
     <label class="field"><span class="label">Catégorie</span>
-      <select name="category">${CATEGORY_ORDER.map((c) => `<option value="${c}"${isEdit && ingredient.category === c ? ' selected' : ''}>${CATEGORY_LABELS[c]}</option>`).join('')}</select></label>
+      <select name="category">${CATEGORY_ORDER.map((c) => `<option value="${c}"${preset === c ? ' selected' : ''}>${CATEGORY_LABELS[c]}</option>`).join('')}</select></label>
+    <p class="field-error small" hidden></p>
     <div class="modal-actions"></div>
   </form>`);
+  const errorEl = $('.field-error', wrap);
+  const nameInput = wrap.elements.name;
+  // Previent des la saisie si l'ingredient existe deja.
+  nameInput.addEventListener('input', () => {
+    const existing = trim(nameInput.value) && findIngredientByName(trim(nameInput.value), isEdit ? ingredient.id : null);
+    errorEl.hidden = !existing;
+    if (existing) errorEl.textContent = `« ${existing.name} » existe déjà (${CATEGORY_LABELS[existing.category] || 'sans catégorie'}).`;
+  });
   const actions = $('.modal-actions', wrap);
   if (isEdit) {
     actions.append(button('btn-danger', 'Supprimer', () => {
@@ -430,19 +697,34 @@ function openIngredientModal(ingredient = null) {
   actions.append(h('<button type="submit" class="btn btn-primary">Enregistrer</button>'));
   wrap.addEventListener('submit', (e) => {
     e.preventDefault();
-    const name = trim(wrap.elements.name.value);
+    const name = trim(nameInput.value);
     if (!name) { alert("Le nom de l'ingrédient est obligatoire."); return; }
+    const existing = findIngredientByName(name, isEdit ? ingredient.id : null);
+    if (existing) {
+      alert(`L'ingrédient « ${existing.name} » existe déjà (${CATEGORY_LABELS[existing.category] || 'sans catégorie'}).`);
+      return;
+    }
     const category = wrap.elements.category.value;
-    if (isEdit) Object.assign(ingredient, { name, category });
-    else state.ingredients.push({ id: uid(), name, category });
+    if (isEdit) {
+      Object.assign(ingredient, { name, category });
+      // Les repas qui utilisent cet ingredient suivent le changement.
+      for (const m of state.meals) {
+        for (const ing of m.ingredients) {
+          if (ing.ingredientId === ingredient.id) Object.assign(ing, { name, category });
+        }
+      }
+    } else {
+      addIngredient(name, category);
+    }
     commit();
     closeModal();
+    if (!isEdit) toast(`« ${name} » ajouté.`);
   });
   openModal(isEdit ? "Modifier l'ingrédient" : 'Nouvel ingrédient', wrap);
   if (!isEdit) setTimeout(() => focusName(wrap), 50);
 }
 
-/* --- Creer un repas en cochant des ingredients ------------------------ */
+/* --- Creer un repas en choisissant des ingredients -------------------- */
 function buildMealNameFromSelection(selected) {
   const byCat = { protein: [], starch: [], vegetable: [], dairy: [], sauce: [] };
   selected.forEach((i) => byCat[i.category] && byCat[i.category].push(i.name));
@@ -456,45 +738,31 @@ function buildMealNameFromSelection(selected) {
 }
 
 function openIngredientSelectModal(slotCtx = null) {
-  if (!state.ingredients.length) {
-    alert("Ajoute d'abord des ingrédients dans l'onglet Ingrédients pour pouvoir créer un repas à partir d'ingrédients sélectionnés.");
-    return;
-  }
-  const groups = CATEGORY_ORDER.map((cat) => {
-    const items = state.ingredients.filter((i) => i.category === cat).sort(byName);
-    if (!items.length) return '';
-    return `<div class="label">${CATEGORY_LABELS[cat]}</div><div class="chips">` +
-      items.map((i) => `<label class="chip"><input type="checkbox" class="f-ing" data-id="${i.id}"/><span>${escapeHtml(i.name)}</span></label>`).join('') +
-      '</div>';
-  }).join('');
   const wrap = h(`<form class="form" novalidate>
-    <div class="field">${groups}</div>
+    <div class="field picker-slot"></div>
     <label class="field"><span class="label">Nom du plat (modifiable)</span><input type="text" name="name" autocomplete="off" /></label>
     <div class="modal-actions"></div>
   </form>`);
   const nameInput = wrap.elements.name;
   let nameEdited = false;
   nameInput.addEventListener('input', () => { nameEdited = true; });
-  const selected = () => $$('.f-ing:checked', wrap).map((c) => state.ingredients.find((i) => i.id === c.dataset.id)).filter(Boolean);
-  wrap.addEventListener('change', (e) => {
-    if (!e.target.classList.contains('f-ing') || nameEdited) return;
-    const sel = selected();
-    nameInput.value = sel.length ? buildMealNameFromSelection(sel) : '';
+  const picker = ingredientPicker([], (sel) => {
+    if (!nameEdited) nameInput.value = sel.length ? buildMealNameFromSelection(sel) : '';
   });
+  $('.picker-slot', wrap).append(picker.el);
 
   const actions = $('.modal-actions', wrap);
   actions.append(button('btn-ghost', 'Annuler', closeModal));
   actions.append(h('<button type="submit" class="btn btn-primary">Créer ce repas</button>'));
   wrap.addEventListener('submit', (e) => {
     e.preventDefault();
-    const sel = selected();
+    const sel = picker.get();
     if (!sel.length) { alert('Sélectionne au moins un ingrédient.'); return; }
     const name = trim(nameInput.value) || buildMealNameFromSelection(sel);
-    const warnings = duplicateWarnings(name, null, slotCtx);
-    if (warnings.length && !confirm(`${warnings.join('\n')}\n\nContinuer quand même ?`)) return;
+    if (!checkMealName(name, null, slotCtx)) return;
     const meal = newMeal({
       name,
-      ingredients: sel.map((i) => ({ name: i.name, ingredientId: i.id, category: i.category })),
+      ingredients: sel,
       tags: {
         protein: sel.some((i) => i.category === 'protein'),
         starch: sel.some((i) => i.category === 'starch'),
@@ -510,39 +778,39 @@ function openIngredientSelectModal(slotCtx = null) {
   openModal('Créer un repas depuis des ingrédients', wrap);
 }
 
-/* --- Choisir le repas d'une case -------------------------------------- */
+/* --- Choisir le repas d'une case (recherche en premier) --------------- */
 function openMealPicker(dayIndex, slot) {
   const weekKey = viewingWeekKey();
   const key = slotKey(dayIndex, slot);
   const slotCtx = { weekKey, key };
   const wrap = h(`<div>
+    ${searchField('Rechercher un repas…', 'picker-search')}
     <div class="picker-actions"></div>
     <div class="generate-zone"></div>
-    <div class="field search-field"><input type="search" placeholder="Rechercher un repas..." aria-label="Rechercher un repas" /></div>
     <div class="picker-list"></div>
   </div>`);
   const listEl = $('.picker-list', wrap);
   const searchEl = $('input[type=search]', wrap);
   const genZone = $('.generate-zone', wrap);
 
-  const assignAndClose = (meal, isNew) => {
+  const assignAndClose = (meal) => {
     if (mealNameUsedElsewhereInWeek(meal.name, weekKey, key) &&
       !confirm(`"${meal.name}" est déjà prévu ailleurs cette semaine.\n\nContinuer quand même ?`)) return;
-    if (isNew) state.meals.push(meal);
+    if (!state.meals.includes(meal)) state.meals.push(meal);
     assignSlot(weekKey, key, meal.id);
     commit();
     closeModal();
   };
 
   function renderList() {
-    const items = state.meals.filter((m) => mealMatchesQuery(m, searchEl.value)).sort(byName);
+    const items = libraryMeals().filter((m) => mealMatchesQuery(m, searchEl.value)).sort(byName);
     listEl.innerHTML = items.length
       ? items.map((m) => `<button type="button" class="picker-item" data-id="${m.id}"><span>${escapeHtml(m.name)}</span><span class="slot-tags">${tagIcons(m.tags)}</span></button>`).join('')
       : '<p class="empty-hint">Aucun repas trouvé.</p>';
   }
   listEl.addEventListener('click', (e) => {
     const item = e.target.closest('.picker-item');
-    if (item) assignAndClose(state.meals.find((m) => m.id === item.dataset.id), false);
+    if (item) assignAndClose(state.meals.find((m) => m.id === item.dataset.id));
   });
   searchEl.addEventListener('input', renderList);
   renderList();
@@ -552,23 +820,26 @@ function openMealPicker(dayIndex, slot) {
       genZone.innerHTML = '<p class="empty-hint">Ajoute au moins une protéine et un féculent dans l\'onglet Ingrédients pour pouvoir générer un repas.</p>';
       return;
     }
-    const preview = generateMealFromIngredients(
+    const generated = generateMealFromIngredients(
       recentTypesBefore(weekKey, dayIndex, slot, 2, 'protein').map((r) => r.type),
       recentTypesBefore(weekKey, dayIndex, slot, 2, 'starch').map((r) => r.type)
     );
+    // Si ce repas existe deja dans la bibliotheque, on reutilise l'existant.
+    const preview = findMealByName(generated.name) || generated;
     genZone.innerHTML = `<div class="card preview-card"><div class="card-main"><div class="card-title">${escapeHtml(preview.name)}</div><div class="card-tags">${tagBadges(preview.tags)}</div></div></div>`;
     const row = h('<div class="modal-actions"></div>');
     row.append(button('btn-secondary', `${emo('🔁')} Une autre idée`, showGeneratedPreview));
-    row.append(button('btn-primary', `${emo('✅')} Utiliser ce repas`, () => assignAndClose(preview, true)));
+    row.append(button('btn-primary', `${emo('✅')} Utiliser ce repas`, () => assignAndClose(preview)));
     genZone.append(row);
   }
 
   const actions = $('.picker-actions', wrap);
-  actions.append(button('btn-secondary', `${emo('🎲')} Générer depuis les ingrédients`, showGeneratedPreview));
-  actions.append(button('btn-secondary', `${emo('🥕')} Choisir des ingrédients`, () => openIngredientSelectModal(slotCtx)));
-  actions.append(button('btn-secondary', `${emo('➕')} Nouveau repas manuel`, () => openMealModal(null, slotCtx)));
+  actions.append(button('btn-secondary', `${emo('🎲')} Générer`, showGeneratedPreview));
+  actions.append(button('btn-secondary', `${emo('🥕')} Par ingrédients`, () => openIngredientSelectModal(slotCtx)));
+  actions.append(button('btn-secondary', `${emo('➕')} Nouveau repas`, () => openMealModal(null, slotCtx)));
+  actions.append(button('btn-secondary', `${emo('🍱')} Repas temporaire`, () => openTempMealModal(slotCtx)));
   if (mealIdAt(weekKey, key)) {
-    actions.append(button('btn-ghost', `${emo('🗑️')} Vider cette case`, () => {
+    actions.append(button('btn-ghost picker-clear', `${emo('🗑️')} Vider cette case`, () => {
       unassignSlot(weekKey, key);
       commit();
       closeModal();
@@ -834,6 +1105,7 @@ $('#meal-list').addEventListener('click', (e) => {
   if (action.dataset.action === 'view') openRecipeView(meal, null);
   if (action.dataset.action === 'edit') openMealModal(meal);
   if (action.dataset.action === 'delete' && confirm(`Supprimer "${meal.name}" ?`)) {
+    removePhoto(meal);
     removeMealEverywhere(meal.id);
     commit();
   }
@@ -842,6 +1114,12 @@ $('#meal-list').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('[data-action=view]')) e.target.click();
 });
 
+$('#ingredient-filters').addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-filter]');
+  if (!chip) return;
+  ingredientFilter = chip.dataset.filter;
+  renderIngredients();
+});
 $('#ingredient-list').addEventListener('click', (e) => {
   const card = e.target.closest('[data-ing-id]');
   const action = e.target.closest('[data-action]');
@@ -864,7 +1142,14 @@ $('#shopping-list').addEventListener('change', (e) => {
   save();
 });
 $('#shopping-list').addEventListener('click', (e) => {
-  if (e.target.closest('[data-action=next-week]')) navigateWeek(1);
+  if (e.target.closest('[data-action=next-week]')) { navigateWeek(1); return; }
+  const toggle = e.target.closest('[data-toggle]');
+  if (!toggle) return;
+  const id = `${viewingWeekKey()}|${toggle.dataset.toggle}`;
+  const open = !expandedShopping.has(id);
+  if (open) expandedShopping.add(id); else expandedShopping.delete(id);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.closest('.shopping-item').querySelector('.shop-uses').hidden = !open;
 });
 
 /* --- Reglages --------------------------------------------------------- */
@@ -918,6 +1203,7 @@ function updateAuthUI(user) {
 
 function initCloudSync(sync) {
   cloud = sync;
+  setPhotoCloud(sync);
   updateAuthUI(null);
   setCloudPusher((json) => sync.pushState(json));
   $('#btn-google-signin').addEventListener('click', () => {
@@ -932,6 +1218,7 @@ function initCloudSync(sync) {
     const json = await sync.fetchOnce(user.uid);
     if (json) replaceState(json);
     else sync.pushState(JSON.stringify(state));
+    renderLibrary(); // les miniatures peuvent maintenant venir du cloud
   });
 }
 

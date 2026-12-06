@@ -7,7 +7,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut, onAuthStateChanged
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js';
 import {
-  getFirestore, doc, getDoc, setDoc, onSnapshot
+  getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot
 } from 'https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -99,6 +99,25 @@ export const sync = {
     setDoc(userDoc(user.uid), { json, updatedAt: Date.now() })
       .then(() => report('Données synchronisées.'))
       .catch((err) => report(`Échec de synchronisation : ${err.message}`));
+  },
+
+  // Photos des repas : un document par photo (users/{uid}/photos/{mealId}),
+  // pour ne pas depasser la limite de 1 Mo du document principal.
+  async uploadPhoto(mealId, dataUrl, updatedAt) {
+    const user = auth.currentUser;
+    if (!user) return;
+    await setDoc(doc(db, 'users', user.uid, 'photos', mealId), { dataUrl, updatedAt });
+  },
+  async fetchPhoto(mealId) {
+    const user = auth.currentUser;
+    if (!user) return null;
+    const snap = await getDoc(doc(db, 'users', user.uid, 'photos', mealId));
+    return snap.exists() ? snap.data() : null;
+  },
+  async deletePhoto(mealId) {
+    const user = auth.currentUser;
+    if (!user) return;
+    await deleteDoc(doc(db, 'users', user.uid, 'photos', mealId));
   },
 
   // Le jeton Drive ne dure que le temps de la session : s'il manque, on

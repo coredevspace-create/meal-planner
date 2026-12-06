@@ -1,6 +1,6 @@
 // Service worker : priorite au reseau (toujours la derniere version deployee),
 // le cache ne sert que de secours hors connexion.
-const CACHE_NAME = 'repas-cache-v3';
+const CACHE_NAME = 'repas-cache-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
   './js/generator.js',
   './js/shopping.js',
   './js/firebase-sync.js',
+  './js/photos.js',
   './manifest.json',
   './icons/icon.svg'
 ];

@@ -53,19 +53,21 @@
           </div>
         </div>
         <div class="search-field sticky-search">
-          <input type="search" id="f-meal-search" placeholder="Nom, tag (protéine, féculent, légume) ou ingrédient…" aria-label="Rechercher un repas" />
+          <input type="search" id="f-meal-search" placeholder="Nom, tag (protéine, féculent, légume) ou ingrédient…" aria-label="Rechercher un repas" autocomplete="off" />
+          <button type="button" class="search-clear" aria-label="Effacer la recherche">✕</button>
         </div>
         <div id="meal-list" class="card-list"></div>
       </section>
 
       <section id="view-ingredients" class="view" aria-label="Ingrédients">
-        <div class="panel-header">
-          <h1>Ingrédients</h1>
-          <p class="muted small">Utilisés pour générer des repas automatiquement.</p>
-          <div class="action-row">
-            <button type="button" id="btn-add-ingredient" class="btn btn-primary">+ Ajouter un ingrédient</button>
+        <div class="panel-header panel-header-inline">
+          <div>
+            <h1>Ingrédients</h1>
+            <p class="muted small">Utilisés pour générer des repas automatiquement.</p>
           </div>
+          <button type="button" id="btn-add-ingredient" class="btn-round" aria-label="Ajouter un ingrédient" title="Ajouter un ingrédient">+</button>
         </div>
+        <div id="ingredient-filters" class="filter-bar" role="group" aria-label="Filtrer par catégorie"></div>
         <div id="ingredient-list" class="card-list"></div>
       </section>
 

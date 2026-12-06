@@ -30,8 +30,9 @@ export function aggregateShopping(start, end, respectChecked) {
       for (const ing of meal.ingredients) {
         const k = ing.name.trim().toLowerCase();
         if (!k || (respectChecked && checked[k])) continue;
-        if (!counts[k]) counts[k] = { displayName: ing.name.trim(), count: 0, category: resolveCategory(ing.name, ing.category) };
+        if (!counts[k]) counts[k] = { displayName: ing.name.trim(), count: 0, category: resolveCategory(ing.name, ing.category), uses: [] };
         counts[k].count++;
+        counts[k].uses.push({ date: day, slot, mealName: meal.name });
       }
     }
   }

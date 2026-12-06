@@ -6,7 +6,7 @@ import {
   MEAL_SLOTS, HORIZON_WEEKS, slotKey, normalizeSearch, randPick, shuffledSample,
   parseISODate, getMonday, addWeeks, weekKeyFor
 } from './utils.js';
-import { state, mealAt, mealById, assignSlot, newMeal } from './store.js';
+import { state, mealAt, mealById, assignSlot, newMeal, libraryMeals, findMealByName } from './store.js';
 
 const TARGET_VEG_RATIO = 0.5;
 const GENERATION_CHANCE = 0.2;
@@ -54,7 +54,8 @@ export function generateMealFromIngredients(avoidProteinTypes = [], avoidStarchT
   const protein = randPick(avoid(proteins, avoidProteinTypes));
   const starch = randPick(avoid(starches, avoidStarchTypes));
   const vegCount = vegetables.length ? Math.floor(Math.random() * Math.min(3, vegetables.length + 1)) : 0;
-  const chosenVeg = shuffledSample(vegetables, vegCount);
+  // Legumes tries par nom : la meme combinaison donne toujours le meme nom de plat.
+  const chosenVeg = shuffledSample(vegetables, vegCount).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const extra = extras.length && Math.random() < 0.4 ? randPick(extras) : null;
 
   let name = `${protein.name} avec ${starch.name}`;
@@ -76,7 +77,7 @@ const isExcludedFromSlot = (meal, key) => !!(meal.excludedSlots && meal.excluded
 function chooseMealForSlot(weekKey, dayIndex, slot, agg) {
   const { usedIds, vegCount, filled, proteinCount, starchCount } = agg;
   const thisKey = slotKey(dayIndex, slot);
-  const candidates = state.meals.filter((m) => !usedIds[m.id] && !isExcludedFromSlot(m, thisKey));
+  const candidates = libraryMeals().filter((m) => !usedIds[m.id] && !isExcludedFromSlot(m, thisKey));
   const wantsGeneration = candidates.length === 0 || (Math.random() < GENERATION_CHANCE && ingredientsPoolViable());
   const recentProteins = recentTypesBefore(weekKey, dayIndex, slot, 2, 'protein');
   const recentStarches = recentTypesBefore(weekKey, dayIndex, slot, 2, 'starch');
@@ -87,7 +88,7 @@ function chooseMealForSlot(weekKey, dayIndex, slot, agg) {
       recentStarches.map((r) => r.type)
     );
     if (generated) {
-      const dup = state.meals.find((m) => m.name === generated.name);
+      const dup = findMealByName(generated.name);
       if (!dup) {
         state.meals.push(generated);
         return generated;

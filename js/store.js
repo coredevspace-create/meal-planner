@@ -1,7 +1,6 @@
 // Etat de l'app, sauvegarde locale + envoi vers la synchro cloud, et
 // operations sur le planning (qui gardent coherents usageCount / history).
-// Le format stocke est identique a l'ancienne version : les donnees deja
-// enregistrees (localStorage et Firestore) restent compatibles.
+// Le format stocke reste compatible avec l'ancienne version.
 
 import { uid, normalizeSearch } from './utils.js';
 
@@ -20,18 +19,106 @@ function normalizeMeal(m) {
 function normalizeState(raw) {
   raw = raw || {};
   return {
-    meals: Array.isArray(raw.meals) ? raw.meals.map(normalizeMeal) : [],
-    ingredients: Array.isArray(raw.ingredients) ? raw.ingredients : [],
+    meals: Array.isArray(raw.meals) ? raw.meals.filter(Boolean).map(normalizeMeal) : [],
+    ingredients: Array.isArray(raw.ingredients) ? raw.ingredients.filter(Boolean) : [],
     plan: raw.plan || {},
     shoppingChecked: raw.shoppingChecked || {},
     meta: { ...DEFAULT_META, ...(raw.meta || {}) }
   };
 }
 
+// Cle de comparaison des noms : sans accents, sans majuscules, espaces simplifies.
+export const nameKey = (s) => normalizeSearch(s).replace(/\s+/g, ' ').trim();
+export const isTemporary = (m) => !!(m && m.temporary);
+
+/* --- Fusion des doublons ---------------------------------------------
+ * Plusieurs repas (ou ingredients) portant le meme nom sont fusionnes en
+ * un seul : les cases du planning sont reaffectees au repas garde. Le
+ * resultat est deterministe, pour que tous les appareils fusionnent pareil.
+ * Renvoie true si quelque chose a change. */
+function dedupe(s) {
+  let changed = false;
+
+  // Ingredients du pool
+  const ingByName = new Map();
+  const ingRemap = {};
+  const keptIngredients = [];
+  for (const ing of s.ingredients) {
+    const k = nameKey(ing.name || '');
+    if (!k) { changed = true; continue; }
+    const kept = ingByName.get(k);
+    if (kept) { ingRemap[ing.id] = kept.id; changed = true; continue; }
+    ingByName.set(k, ing);
+    keptIngredients.push(ing);
+  }
+  s.ingredients = keptIngredients;
+
+  // Ingredients en double a l'interieur d'un meme repas
+  for (const m of s.meals) {
+    const seen = new Set();
+    const list = [];
+    for (const ing of m.ingredients) {
+      const k = nameKey(ing.name || '');
+      if (!k || seen.has(k)) { changed = true; continue; }
+      seen.add(k);
+      if (ing.ingredientId && ingRemap[ing.ingredientId]) { ing.ingredientId = ingRemap[ing.ingredientId]; changed = true; }
+      list.push(ing);
+    }
+    m.ingredients = list;
+  }
+
+  // Repas de la bibliotheque (les repas temporaires ne sont pas concernes)
+  const score = (m) => (m.recipe ? 8 : 0) + (m.photo ? 8 : 0) + (m.source === 'manual' ? 4 : 0) + Math.min(m.ingredients.length, 3);
+  const groups = new Map();
+  s.meals.forEach((m, index) => {
+    if (isTemporary(m)) return;
+    const k = nameKey(m.name || '');
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({ m, index });
+  });
+  const mealRemap = {};
+  const removed = new Set();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    changed = true;
+    group.sort((a, b) => score(b.m) - score(a.m) || a.index - b.index);
+    const keeper = group[0].m;
+    for (const { m } of group.slice(1)) {
+      mealRemap[m.id] = keeper.id;
+      removed.add(m.id);
+      for (const ex of m.excludedSlots) if (!keeper.excludedSlots.includes(ex)) keeper.excludedSlots.push(ex);
+      if (!keeper.recipe && m.recipe) keeper.recipe = m.recipe;
+    }
+  }
+  if (removed.size) {
+    s.meals = s.meals.filter((m) => !removed.has(m.id));
+    for (const week of Object.values(s.plan)) {
+      for (const key of Object.keys(week)) {
+        if (mealRemap[week[key]]) week[key] = mealRemap[week[key]];
+      }
+    }
+    // Historique d'utilisation recalcule depuis le planning
+    const byId = new Map(s.meals.map((m) => [m.id, m]));
+    for (const m of s.meals) { m.history = []; m.usageCount = 0; }
+    for (const [weekKey, week] of Object.entries(s.plan)) {
+      for (const [key, id] of Object.entries(week)) {
+        const m = id && byId.get(id);
+        if (m) { m.history.push(`${weekKey}:${key}`); m.usageCount++; }
+      }
+    }
+    for (const m of s.meals) recomputeLastUsed(m);
+  }
+  return changed;
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return normalizeState(JSON.parse(raw));
+    if (raw) {
+      const s = normalizeState(JSON.parse(raw));
+      dedupe(s);
+      return s;
+    }
   } catch { /* stockage corrompu : on repart de zero */ }
   return normalizeState(null);
 }
@@ -59,13 +146,17 @@ export function commit() {
   listeners.forEach((fn) => fn());
 }
 
-// Remplace tout l'etat par celui recu du cloud (sans le renvoyer).
+// Remplace tout l'etat par celui recu du cloud. S'il contenait des doublons,
+// la version nettoyee est renvoyee au cloud.
 export function replaceState(json) {
   if (json === JSON.stringify(state)) return;
   let parsed;
   try { parsed = JSON.parse(json); } catch { return; }
-  Object.assign(state, normalizeState(parsed));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  const next = normalizeState(parsed);
+  const cleaned = dedupe(next);
+  Object.assign(state, next);
+  if (cleaned) save();
+  else localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   listeners.forEach((fn) => fn());
 }
 
@@ -99,6 +190,22 @@ export const mealById = (id) => (id ? state.meals.find((m) => m.id === id) || nu
 export const mealIdAt = (weekKey, key) => (state.plan[weekKey] ? state.plan[weekKey][key] || null : null);
 export const mealAt = (weekKey, key) => mealById(mealIdAt(weekKey, key));
 export const newMeal = (fields) => normalizeMeal({ id: uid(), ...fields });
+// Repas de la bibliotheque (hors repas temporaires)
+export const libraryMeals = () => state.meals.filter((m) => !isTemporary(m));
+export const findMealByName = (name, excludeId = null) =>
+  libraryMeals().find((m) => m.id !== excludeId && nameKey(m.name) === nameKey(name)) || null;
+export const findIngredientByName = (name, excludeId = null) =>
+  state.ingredients.find((i) => i.id !== excludeId && nameKey(i.name) === nameKey(name)) || null;
+
+/* --- Ingredients ------------------------------------------------------ */
+// Ajoute un ingredient au pool, sauf s'il existe deja (renvoie alors l'existant).
+export function addIngredient(name, category) {
+  const existing = findIngredientByName(name);
+  if (existing) return { ingredient: existing, existed: true };
+  const ingredient = { id: uid(), name, category };
+  state.ingredients.push(ingredient);
+  return { ingredient, existed: false };
+}
 
 /* --- Modifications du planning ---------------------------------------- */
 function recomputeLastUsed(meal) {
@@ -106,16 +213,25 @@ function recomputeLastUsed(meal) {
   meal.lastUsedWeekKey = weeks.length ? weeks[weeks.length - 1] : null;
 }
 
-export function unassignSlot(weekKey, key) {
+function isReferenced(mealId) {
+  return Object.values(state.plan).some((week) => Object.values(week).includes(mealId));
+}
+
+// keepTemporary : ne pas supprimer un repas temporaire qui quitte sa case
+// (utile pendant un echange de cases).
+export function unassignSlot(weekKey, key, keepTemporary = false) {
   if (!state.plan[weekKey]) return;
   const meal = mealAt(weekKey, key);
-  if (meal) {
-    meal.usageCount = Math.max(0, meal.usageCount - 1);
-    const histKey = `${weekKey}:${key}`;
-    meal.history = meal.history.filter((h) => h !== histKey);
-    recomputeLastUsed(meal);
-  }
   state.plan[weekKey][key] = null;
+  if (!meal) return;
+  meal.usageCount = Math.max(0, meal.usageCount - 1);
+  const histKey = `${weekKey}:${key}`;
+  meal.history = meal.history.filter((h) => h !== histKey);
+  recomputeLastUsed(meal);
+  // Un repas temporaire n'existe que dans sa case : on le jette quand il en sort.
+  if (isTemporary(meal) && !keepTemporary && !isReferenced(meal.id)) {
+    state.meals = state.meals.filter((m) => m.id !== meal.id);
+  }
 }
 
 export function assignSlot(weekKey, key, mealId) {
@@ -133,8 +249,8 @@ export function assignSlot(weekKey, key, mealId) {
 export function swapSlots(weekKey, keyA, keyB) {
   const a = mealIdAt(weekKey, keyA);
   const b = mealIdAt(weekKey, keyB);
-  unassignSlot(weekKey, keyA);
-  unassignSlot(weekKey, keyB);
+  unassignSlot(weekKey, keyA, true);
+  unassignSlot(weekKey, keyB, true);
   if (b) assignSlot(weekKey, keyA, b);
   if (a) assignSlot(weekKey, keyB, a);
 }
@@ -148,26 +264,12 @@ export function removeMealEverywhere(mealId) {
   state.meals = state.meals.filter((m) => m.id !== mealId);
 }
 
-/* --- Doublons --------------------------------------------------------- */
-const sameName = (a, b) => normalizeSearch(a) === normalizeSearch(b);
-
 export function mealNameUsedElsewhereInWeek(name, weekKey, excludeKey) {
   const week = state.plan[weekKey];
   if (!week) return false;
   return Object.keys(week).some((k) => {
     if (k === excludeKey || !week[k]) return false;
     const m = mealById(week[k]);
-    return m && sameName(m.name, name);
+    return m && !isTemporary(m) && nameKey(m.name) === nameKey(name);
   });
-}
-
-export function duplicateWarnings(name, excludeMealId, slotContext) {
-  const warnings = [];
-  if (state.meals.some((m) => m.id !== excludeMealId && sameName(m.name, name))) {
-    warnings.push(`Un repas nommé "${name}" existe déjà dans la bibliothèque.`);
-  }
-  if (slotContext && mealNameUsedElsewhereInWeek(name, slotContext.weekKey, slotContext.key)) {
-    warnings.push('Ce repas est déjà prévu ailleurs cette semaine.');
-  }
-  return warnings;
 }
