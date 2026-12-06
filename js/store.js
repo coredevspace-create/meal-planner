@@ -5,7 +5,7 @@
 import { uid, normalizeSearch } from './utils.js';
 
 const STORAGE_KEY = 'mealPlanner.v1';
-const DEFAULT_META = { lastMaintainedDate: null, theme: 'dark', design: 'glass', layout: 'rows', uiVersion: 3 };
+const DEFAULT_META = { lastMaintainedDate: null, theme: 'dark', design: 'glass', layout: 'rows' };
 // Nouveau look "Verre" : applique une fois a tout le monde (on peut revenir
 // aux anciens styles dans les reglages).
 function migrateMeta(meta) {
