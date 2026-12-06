@@ -19,6 +19,7 @@ import {
 import {
   aggregateShopping, categorizedKeys, shoppingRangeForWeek, buildShoppingText, buildShoppingCsv
 } from './shopping.js';
+import { snapshot, dailySnapshot, listSnapshots, getSnapshot, summarize, askPersistentStorage } from './backup.js';
 import { setPhotoCloud, resizeImage, savePhoto, removePhoto, loadPhoto, cachedPhoto } from './photos.js';
 
 /* =====================================================================
@@ -33,8 +34,8 @@ function h(html) {
 }
 const trim = (s) => s.replace(/^\s+|\s+$/g, '');
 
-const SHOP_ICONS = { vegetable: 'veg', protein: 'protein', dairy: 'dairy', starch: 'starch', sauce: 'sauce', other: 'bag' };
-const CATEGORY_PLURALS = { protein: 'Protéines', starch: 'Féculents', vegetable: 'Légumes', dairy: 'Laitiers', sauce: 'Sauces' };
+const SHOP_ICONS = { vegetable: 'veg', protein: 'protein', dairy: 'dairy', starch: 'starch', pulse: 'pulse', sauce: 'sauce', other: 'bag' };
+const CATEGORY_PLURALS = { protein: 'Protéines', starch: 'Féculents', pulse: 'Légumineuses', vegetable: 'Légumes', dairy: 'Laitiers', sauce: 'Sauces' };
 
 // Icone SVG du sprite (index.html).
 const ico = (name) => `<svg class="ico" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -749,7 +750,7 @@ function openIngredientSelectModal(slotCtx = null) {
       ingredients: sel,
       tags: {
         protein: sel.some((i) => i.category === 'protein'),
-        starch: sel.some((i) => i.category === 'starch'),
+        starch: sel.some((i) => i.category === 'starch' || i.category === 'pulse'),
         veg: sel.some((i) => i.category === 'vegetable')
       },
       source: 'generated'
@@ -1158,6 +1159,14 @@ function selectTab(view) {
 }
 for (const t of $$('.tab')) t.addEventListener('click', () => selectTab(t.dataset.view));
 
+// Filtres d'ingredients figes en haut : fond depoli seulement une fois colles.
+const viewsEl = $('#views');
+const filterBar = $('#ingredient-filters');
+viewsEl.addEventListener('scroll', () => {
+  if (currentTab !== 'ingredients') return;
+  filterBar.classList.toggle('stuck', filterBar.getBoundingClientRect().top <= viewsEl.getBoundingClientRect().top + 1 && viewsEl.scrollTop > 0);
+}, { passive: true });
+
 /* =====================================================================
  * Passage a un nouveau jour : recentre sur la semaine actuelle et
  * prolonge le remplissage automatique.
@@ -1185,6 +1194,89 @@ function updateAuthUI(user) {
   if (user) $('#auth-user-name').textContent = user.displayName || user.email || 'Connecté';
 }
 
+/* =====================================================================
+ * Sauvegardes (copies automatiques, fichier de secours)
+ * =================================================================== */
+const BACKUP_REASONS = {
+  auto: 'Copie du jour',
+  update: 'Avant une mise à jour de l\'application',
+  sync: 'Avant synchronisation',
+  restore: 'Avant restauration',
+  import: 'Avant import d\'un fichier'
+};
+let lastSyncSnapshot = 0;
+
+// Donnees recues du cloud : copie de l'etat actuel avant de le remplacer
+// (au plus une fois par heure).
+function replaceFromCloud(json) {
+  const current = JSON.stringify(state);
+  if (json !== current && Date.now() - lastSyncSnapshot > 3600000) {
+    lastSyncSnapshot = Date.now();
+    snapshot(current, 'sync');
+  }
+  replaceState(json);
+}
+
+async function restoreData(json, reason) {
+  await snapshot(JSON.stringify(state), reason);
+  replaceState(json);
+  save(); // renvoie aussi les donnees restaurees au cloud
+  renderAll();
+}
+
+const fmtDateTime = (ms) => {
+  const d = new Date(ms);
+  return `${fmtLong(d)} à ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const describe = (json) => {
+  const s = summarize(json);
+  return `${s.meals} repas · ${s.ingredients} ingrédients`;
+};
+
+async function openBackupsModal() {
+  const wrap = h('<div><p class="muted small">Touche « Restaurer » pour revenir à cette version. Tes données actuelles sont copiées avant, tu peux donc annuler.</p><div class="picker-list backup-list"></div></div>');
+  const list = $('.backup-list', wrap);
+  const items = await listSnapshots();
+  list.innerHTML = items.length
+    ? items.map((b) => `<div class="card backup-item"><div class="card-main"><div class="card-title">${fmtDateTime(b.at)}</div>` +
+      `<div class="card-sub">${BACKUP_REASONS[b.reason] || 'Copie'} · ${describe(b.json)}</div></div>` +
+      `<button type="button" class="btn btn-secondary" data-at="${b.at}">Restaurer</button></div>`).join('')
+    : '<p class="empty-hint">Aucune copie pour le moment. La première sera faite automatiquement.</p>';
+  list.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-at]');
+    if (!btn) return;
+    const b = await getSnapshot(Number(btn.dataset.at));
+    if (!b) return;
+    if (!confirm(`Revenir à la copie du ${fmtDateTime(b.at)} (${describe(b.json)}) ?`)) return;
+    await restoreData(b.json, 'restore');
+    closeModal();
+    toast('Données restaurées.');
+  });
+  openModal('Revenir à une copie', wrap);
+}
+
+$('#btn-backups').addEventListener('click', openBackupsModal);
+$('#btn-export-data').addEventListener('click', () => {
+  downloadFile(`repas-sauvegarde-${fmtISO(new Date())}.json`, JSON.stringify(state, null, 1), 'application/json');
+  toast('Fichier de sauvegarde téléchargé.');
+});
+$('#btn-import-data').addEventListener('click', () => $('#import-data-file').click());
+$('#import-data-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const json = await file.text();
+    const parsed = JSON.parse(json);
+    if (!parsed || !Array.isArray(parsed.meals)) throw new Error('format');
+    if (!confirm(`Remplacer tes données actuelles par ce fichier (${describe(json)}) ? Une copie de tes données actuelles est gardée.`)) return;
+    await restoreData(json, 'import');
+    toast('Fichier importé.');
+  } catch {
+    alert("Ce fichier n'est pas une sauvegarde de l'application.");
+  }
+});
+
 function initCloudSync(sync) {
   cloud = sync;
   setPhotoCloud(sync);
@@ -1195,12 +1287,12 @@ function initCloudSync(sync) {
   });
   $('#btn-google-signout').addEventListener('click', () => sync.signOut());
   sync.onStatusChange((msg) => { $('#auth-debug-info').textContent = msg; });
-  sync.onRemoteChange(replaceState);
+  sync.onRemoteChange(replaceFromCloud);
   sync.onAuthChange(async (user) => {
     updateAuthUI(user);
     if (!user) return;
     const json = await sync.fetchOnce(user.uid);
-    if (json) replaceState(json);
+    if (json) replaceFromCloud(json);
     else sync.pushState(JSON.stringify(state));
     renderPlanning(); // les photos peuvent maintenant venir du cloud
     renderLibrary();
@@ -1219,6 +1311,17 @@ save();
 applyPrefs();
 renderAll();
 requestAnimationFrame(scrollToToday);
+askPersistentStorage();
+// Copie de securite a chaque nouvelle version de l'application, puis chaque jour.
+const APP_VERSION = '2026-12-06.3';
+(async () => {
+  const json = JSON.stringify(state);
+  if (localStorage.getItem('mealPlanner.appVersion') !== APP_VERSION) {
+    await snapshot(json, 'update');
+    localStorage.setItem('mealPlanner.appVersion', APP_VERSION);
+  }
+  await dailySnapshot(json);
+})();
 
 import('./firebase-sync.js')
   .then((m) => initCloudSync(m.sync))

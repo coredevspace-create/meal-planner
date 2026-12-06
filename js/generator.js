@@ -13,7 +13,7 @@ const GENERATION_CHANCE = 0.2;
 
 export const ingredientsPoolViable = () =>
   state.ingredients.some((i) => i.category === 'protein') &&
-  state.ingredients.some((i) => i.category === 'starch');
+  state.ingredients.some((i) => i.category === 'starch' || i.category === 'pulse');
 
 const typesOf = (meal, category) =>
   meal.ingredients.filter((i) => i.category === category).map((i) => normalizeSearch(i.name));
@@ -42,7 +42,7 @@ export function recentTypesBefore(weekKey, dayIndex, slot, lookback, category) {
 export function generateMealFromIngredients(avoidProteinTypes = [], avoidStarchTypes = []) {
   const byCat = (c) => state.ingredients.filter((i) => i.category === c);
   const proteins = byCat('protein');
-  const starches = byCat('starch');
+  const starches = [...byCat('starch'), ...byCat('pulse')];
   if (!proteins.length || !starches.length) return null;
   const vegetables = byCat('vegetable');
   const extras = state.ingredients.filter((i) => i.category === 'dairy' || i.category === 'sauce');

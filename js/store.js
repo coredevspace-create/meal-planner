@@ -30,6 +30,7 @@ function normalizeMeal(m) {
 function normalizeState(raw) {
   raw = raw || {};
   return {
+    ...raw, // garde aussi les champs inconnus (ajoutes par une future version)
     meals: Array.isArray(raw.meals) ? raw.meals.filter(Boolean).map(normalizeMeal) : [],
     ingredients: Array.isArray(raw.ingredients) ? raw.ingredients.filter(Boolean) : [],
     plan: raw.plan || {},
@@ -130,7 +131,13 @@ function loadState() {
       dedupe(s);
       return s;
     }
-  } catch { /* stockage corrompu : on repart de zero */ }
+  } catch {
+    // Stockage illisible : on met la copie de cote au lieu de l'ecraser.
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localStorage.setItem(`${STORAGE_KEY}.illisible-${Date.now()}`, raw);
+    } catch { /* plus de place : tant pis */ }
+  }
   return normalizeState(null);
 }
 

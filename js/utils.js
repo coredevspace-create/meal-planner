@@ -4,14 +4,15 @@ export const DAY_NAMES = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Sa
 export const MONTH_NAMES = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 export const MEAL_SLOTS = ['midi', 'soir'];
 export const SLOT_LABELS = { midi: 'Midi', soir: 'Soir' };
-export const CATEGORY_LABELS = { protein: 'Protéine', starch: 'Féculent', vegetable: 'Légume', dairy: 'Laitier', sauce: 'Sauce / condiment' };
-export const CATEGORY_ORDER = ['protein', 'starch', 'vegetable', 'dairy', 'sauce'];
-export const SHOPPING_CATEGORY_ORDER = ['vegetable', 'protein', 'dairy', 'starch', 'sauce', 'other'];
+export const CATEGORY_LABELS = { protein: 'Protéine', starch: 'Féculent', pulse: 'Légumineuse', vegetable: 'Légume', dairy: 'Laitier', sauce: 'Sauce / condiment' };
+export const CATEGORY_ORDER = ['protein', 'starch', 'pulse', 'vegetable', 'dairy', 'sauce'];
+export const SHOPPING_CATEGORY_ORDER = ['vegetable', 'protein', 'dairy', 'starch', 'pulse', 'sauce', 'other'];
 export const SHOPPING_CATEGORIES = {
   vegetable: { emoji: '🥦', label: 'Fruits et légumes' },
   protein: { emoji: '🥩', label: 'Viandes, poissons, œufs' },
   dairy: { emoji: '🧀', label: 'Produits laitiers' },
   starch: { emoji: '🍝', label: 'Féculents & épicerie' },
+  pulse: { emoji: '🫘', label: 'Légumineuses' },
   sauce: { emoji: '🧂', label: 'Sauces & condiments' },
   other: { emoji: '🛒', label: 'Autres' }
 };

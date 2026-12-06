@@ -1323,7 +1323,90 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
   [data-design="glass"] .topbar { left: 50%; right: auto; transform: translateX(-50%); width: min(560px, calc(100% - 140px)); top: calc(14px + var(--safe-top)); }
   [data-design="glass"] #views { padding: calc(var(--safe-top) + 100px) 32px 40px 104px; }
   [data-design="glass"] #topbar[hidden] + #views { padding-top: calc(var(--safe-top) + 32px); }
+  [data-design="glass"] .filter-bar { --stick: calc(var(--safe-top) + 32px); margin-left: 0; margin-right: 0; border-radius: 0 0 20px 20px; }
   [data-design="glass"] .toast { bottom: 28px; }
   [data-design="glass"] .layout-columns .slot.has-photo { min-height: 210px; }
   [data-design="glass"] .layout-rows .slot.has-photo { min-height: 180px; }
+}
+
+/* =====================================================================
+ * Filtres d'ingredients figes en haut pendant le defilement
+ * =================================================================== */
+.filter-bar {
+  position: sticky;
+  top: calc(var(--pad) * -1);
+  z-index: 2;
+  background: var(--bg);
+  margin-top: calc(var(--pad) * -1);
+  padding-top: calc(var(--pad) + 2px);
+}
+/* Verre : bandeau depoli plein largeur, colle tout en haut de l'ecran une
+ * fois fige (classe .stuck posee au defilement). */
+[data-design="glass"] .filter-bar {
+  --stick: calc(var(--safe-top) + var(--pad) + 6px);
+  top: calc(var(--stick) * -1);
+  margin: calc(var(--stick) * -1) calc(var(--pad) * -1) 14px;
+  padding: calc(var(--stick) + 4px) var(--pad) 10px;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  pointer-events: none;
+  transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+[data-design="glass"] .filter-bar > * { pointer-events: auto; }
+[data-design="glass"] .filter-bar.stuck {
+  background: var(--glass-strong);
+  border-bottom-color: var(--border);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.4);
+}
+
+/* Sauvegardes */
+.backup-item { gap: 10px; }
+.backup-item .btn { flex-shrink: 0; min-height: 40px; padding: 8px 14px; }
+
+/* =====================================================================
+ * Petits telephones (320 a 380 px de large)
+ * =================================================================== */
+@media (max-width: 380px) {
+  :root { --font-size: 15px; --pad: 12px; }
+  [data-design="glass"] { --slot-pad: 11px; --radius: 22px; }
+  .layout-rows .day, .layout-columns { gap: 8px; }
+  .slot-name { font-size: 0.9rem; }
+  .panel-header h1 { font-size: 1.55rem; }
+  .tab { font-size: 0.6rem; }
+  [data-design="glass"] .tab { font-size: 0.58rem; min-height: 52px; }
+  [data-design="glass"] .tab .ico { width: 22px; height: 22px; }
+  [data-design="glass"] .tabbar { width: calc(100% - 16px); padding: 4px; }
+  [data-design="glass"] .topbar { left: 8px; right: 8px; }
+  [data-design="glass"] #views { padding-top: calc(var(--safe-top) + 84px); }
+  .nav-arrow, [data-design="glass"] .nav-arrow { width: 38px; height: 38px; }
+  .week-label, [data-design="glass"] .week-label { font-size: 0.95rem; }
+  .picker-actions .btn { font-size: 0.82rem; padding: 8px; gap: 6px; }
+  .card { padding: 12px; gap: 10px; }
+  .modal-scroll { padding: 4px 14px 16px; }
+  .modal-head { padding-left: 14px; }
+}
+@media (max-width: 340px) {
+  .tab span { display: none; }
+  [data-design="glass"] .tab { min-height: 48px; }
+}
+
+/* Telephone a l'horizontale : peu de hauteur */
+@media (max-height: 500px) and (orientation: landscape) {
+  [data-design="glass"] .topbar { top: calc(6px + var(--safe-top)); padding: 4px; }
+  [data-design="glass"] .nav-arrow { width: 36px; height: 36px; }
+  /* onglets en barre verticale a gauche, comme sur ordinateur */
+  [data-design="glass"] .tabbar {
+    top: 50%; bottom: auto; left: calc(8px + env(safe-area-inset-left, 0px));
+    transform: translateY(-50%); width: auto; flex-direction: column; padding: 4px; gap: 2px;
+  }
+  [data-design="glass"] .tab { flex: 0 0 auto; width: 44px; min-height: 44px; padding: 0; gap: 0; }
+  [data-design="glass"] .tab span { display: none; }
+  [data-design="glass"] .tab .ico { width: 20px; height: 20px; }
+  [data-design="glass"] #views { padding: calc(var(--safe-top) + 70px) 16px 24px calc(68px + env(safe-area-inset-left, 0px)); }
+  [data-design="glass"] #topbar[hidden] + #views { padding-top: 16px; }
+  [data-design="glass"] .filter-bar { --stick: 16px; margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+  [data-design="glass"] .topbar { left: calc(68px + env(safe-area-inset-left, 0px)); right: 12px; transform: none; width: auto; }
+  .modal { max-height: 96dvh; }
 }
