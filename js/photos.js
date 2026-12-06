@@ -102,6 +102,13 @@ export async function removePhoto(meal) {
   }
 }
 
+// Image deja en memoire (affichage immediat, sans clignotement), sinon null.
+export function cachedPhoto(meal) {
+  if (!meal || !meal.photo) return null;
+  const e = memory.get(meal.id);
+  return e && e.dataUrl && (e.updatedAt || 0) >= (meal.photo.updatedAt || 0) ? e.dataUrl : null;
+}
+
 // Renvoie l'image (data URL) d'un repas, depuis la memoire, l'appareil ou le
 // cloud ; null si le repas n'a pas de photo ou si elle est introuvable.
 export async function loadPhoto(meal) {

@@ -1,6 +1,6 @@
 // Service worker : priorite au reseau (toujours la derniere version deployee),
 // le cache ne sert que de secours hors connexion.
-const CACHE_NAME = 'repas-cache-v4';
+const CACHE_NAME = 'repas-cache-v5';
 const ASSETS = [
   './',
   './index.html',

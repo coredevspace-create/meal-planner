@@ -19,7 +19,7 @@ import {
 import {
   aggregateShopping, categorizedKeys, shoppingRangeForWeek, buildShoppingText, buildShoppingCsv
 } from './shopping.js';
-import { setPhotoCloud, resizeImage, savePhoto, removePhoto, loadPhoto } from './photos.js';
+import { setPhotoCloud, resizeImage, savePhoto, removePhoto, loadPhoto, cachedPhoto } from './photos.js';
 
 /* =====================================================================
  * Helpers DOM
@@ -160,12 +160,13 @@ function mealCell(weekKey, dayIndex, slot, isToday) {
   const cls = ['slot', isToday && 'is-today', !meal && 'is-empty', temp && 'is-temp'].filter(Boolean).join(' ');
   const pill = temp ? '<span class="temp-pill">temporaire</span>'
     : meal && meal.source === 'generated' ? '<span class="auto-pill">auto</span>' : '';
+  const photo = meal && !temp && meal.photo ? photoImg(meal, 'slot-photo') : '';
   const body = !meal ? '<span class="slot-add">+ Ajouter</span>'
     : temp ? `<span class="slot-name">${escapeHtml(meal.name)}</span>`
       : `<span class="slot-name">${escapeHtml(meal.name)}</span><span class="slot-tags">${tagIcons(meal.tags)}</span>`;
   const label = `${DAY_NAMES[dayIndex]} ${SLOT_LABELS[slot]} : ${meal ? meal.name : 'vide'}`;
   return `<div class="${cls}" role="button" tabindex="0" aria-label="${escapeHtml(label)}" data-day="${dayIndex}" data-slot="${slot}">` +
-    `<span class="slot-top"><span class="slot-caption">${SLOT_LABELS[slot]}</span>${pill}</span>${body}</div>`;
+    `<span class="slot-top"><span class="slot-caption">${SLOT_LABELS[slot]}</span>${pill}</span>${photo}${body}</div>`;
 }
 
 function dayLabel(dayIndex, date, isToday) {
@@ -189,6 +190,7 @@ function renderPlanning() {
   }
   grid.className = `planning layout-${layout}`;
   grid.innerHTML = html;
+  hydrateThumbnails(grid);
 }
 
 function scrollToToday() {
@@ -213,6 +215,15 @@ function mealMatchesQuery(meal, query) {
   return words.every((w) => tokens.some((t) => wordMatchesToken(w, t)));
 }
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr');
+
+// Balise <img> d'une photo de repas : affichee tout de suite si elle est deja
+// en memoire, sinon remplie ensuite par hydrateThumbnails.
+function photoImg(meal, cls) {
+  const url = cachedPhoto(meal);
+  return url
+    ? `<img class="${cls}" alt="" draggable="false" src="${url}" />`
+    : `<img class="${cls}" alt="" draggable="false" data-photo-for="${meal.id}" hidden />`;
+}
 
 // Remplit les miniatures <img data-photo-for="id"> une fois la liste dessinee.
 function hydrateThumbnails(root) {
@@ -239,7 +250,7 @@ function renderLibrary() {
   }
   list.innerHTML = meals.map((m) => `
     <article class="card" data-meal-id="${m.id}">
-      ${m.photo ? `<img class="thumb" alt="" data-photo-for="${m.id}" hidden />` : ''}
+      ${m.photo ? photoImg(m, 'thumb') : ''}
       <div class="card-main" data-action="view" role="button" tabindex="0">
         <div class="card-title">${escapeHtml(m.name)}</div>
         <div class="card-tags">${tagBadges(m.tags)}</div>
@@ -1218,7 +1229,8 @@ function initCloudSync(sync) {
     const json = await sync.fetchOnce(user.uid);
     if (json) replaceState(json);
     else sync.pushState(JSON.stringify(state));
-    renderLibrary(); // les miniatures peuvent maintenant venir du cloud
+    renderPlanning(); // les photos peuvent maintenant venir du cloud
+    renderLibrary();
   });
 }
 
