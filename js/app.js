@@ -171,7 +171,12 @@ function scrollToToday() {
   if (!isViewingCurrentWeek()) return;
   const block = $('#planning-grid .day.is-today');
   // Inutile de defiler pour lundi/mardi : on reste en haut.
-  if (block && Number(block.dataset.dayBlock) > 1) block.scrollIntoView({ block: 'start' });
+  if (!block || Number(block.dataset.dayBlock) <= 1) return;
+  // Calcul a la main (scrollIntoView peut aussi faire defiler la page entiere
+  // et cacher le haut) ; on s'arrete juste sous la barre du haut.
+  const views = $('#views');
+  const offset = block.getBoundingClientRect().top - views.getBoundingClientRect().top;
+  views.scrollTop += offset - parseFloat(getComputedStyle(views).paddingTop);
 }
 
 /* =====================================================================
@@ -1312,8 +1317,16 @@ applyPrefs();
 renderAll();
 requestAnimationFrame(scrollToToday);
 askPersistentStorage();
+
+// Si le navigateur a quand meme decale la page (clavier, zoom...), on la remet
+// en place pour que le haut reste toujours accessible.
+const resetPageScroll = () => {
+  if (window.scrollY || window.scrollX || document.documentElement.scrollTop) window.scrollTo(0, 0);
+};
+document.addEventListener('focusout', () => setTimeout(resetPageScroll, 80));
+window.addEventListener('orientationchange', () => setTimeout(resetPageScroll, 300));
 // Copie de securite a chaque nouvelle version de l'application, puis chaque jour.
-const APP_VERSION = '2026-12-06.3';
+const APP_VERSION = '2026-12-06.4';
 (async () => {
   const json = JSON.stringify(state);
   if (localStorage.getItem('mealPlanner.appVersion') !== APP_VERSION) {

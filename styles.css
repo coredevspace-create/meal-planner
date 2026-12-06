@@ -108,7 +108,7 @@
  * =================================================================== */
 *, *::before, *::after { box-sizing: border-box; }
 
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
 
 body {
   background: var(--bg);
@@ -147,11 +147,14 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 /* =====================================================================
  * Structure : barre du haut / contenu qui defile / onglets en bas
  * =================================================================== */
+/* L'app occupe exactement l'ecran visible, quel que soit le telephone :
+ * la page elle-meme ne defile jamais (seul #views defile), donc le haut ne
+ * peut pas se retrouver cache sous la barre d'adresse ou l'encoche. */
 #app {
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
 }
 
 .topbar {
@@ -1072,7 +1075,8 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
   --picker-bg: rgba(10, 132, 255, 0.1);
   --picker-border: rgba(90, 169, 255, 0.35);
   --glass: rgba(255, 255, 255, 0.085);
-  --glass-strong: rgba(34, 38, 46, 0.62);
+  --glass-strong: rgba(34, 38, 46, 0.8);
+  --fade: rgba(18, 22, 28, 0.92);
   --glass-modal: rgba(30, 34, 42, 0.8);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14);
   --shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
@@ -1111,7 +1115,8 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
   --picker-bg: rgba(10, 122, 255, 0.07);
   --picker-border: rgba(10, 122, 255, 0.28);
   --glass: rgba(255, 255, 255, 0.55);
-  --glass-strong: rgba(255, 255, 255, 0.62);
+  --glass-strong: rgba(255, 255, 255, 0.82);
+  --fade: rgba(236, 239, 244, 0.92);
   --glass-modal: rgba(248, 250, 253, 0.86);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
   --shadow: 0 12px 30px -12px rgba(30, 45, 70, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -1128,7 +1133,6 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 }
 
 [data-design="glass"] body { background: var(--ambient); background-color: var(--bg); }
-[data-design="glass"] #app { position: relative; }
 
 /* Panneaux en verre */
 [data-design="glass"] .slot,
@@ -1410,3 +1414,32 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
   [data-design="glass"] .topbar { left: calc(68px + env(safe-area-inset-left, 0px)); right: 12px; transform: none; width: auto; }
   .modal { max-height: 96dvh; }
 }
+
+/* Verre : voile flou en haut de l'ecran (barre d'etat + barre de la semaine),
+ * pour que le contenu qui defile dessous ne se melange pas au texte. */
+[data-design="glass"] #app::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  height: var(--safe-top);
+  pointer-events: none;
+  background: var(--fade);
+}
+[data-design="glass"] #app:has(#topbar:not([hidden]))::before {
+  height: calc(var(--safe-top) + 96px);
+  background: linear-gradient(to bottom, var(--fade) 0%, var(--fade) 50%, transparent 100%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent 100%);
+}
+@media (min-width: 760px) {
+  [data-design="glass"] #app:has(#topbar:not([hidden]))::before { height: calc(var(--safe-top) + 104px); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  [data-design="glass"] #app:has(#topbar:not([hidden]))::before { height: calc(var(--safe-top) + 76px); }
+}
+[data-design="glass"] .topbar { z-index: 6; }
